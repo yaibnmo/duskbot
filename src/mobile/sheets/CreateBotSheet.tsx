@@ -4,7 +4,7 @@ import { BodyRing } from "@/components/mascot-view";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { PICKER_COLORS, colorSwatch, type MausColor } from "@/lib/mascot";
+import { MAUS_COLOR_LABEL, PICKER_COLORS, colorSwatch, type MausColor } from "@/lib/mascot";
 import { useStore } from "@/state/store";
 import { DEFAULT_BOT_BODY, DUSK_BODY_IDS, DUSK_BODY_NAMES, type DuskBodyId } from "../../../shared/body-migration";
 import { Sheet } from "../Sheet";
@@ -70,7 +70,7 @@ export function CreateBotSheet({ open, onClose, onOpenChat }: SheetPageProps<"cr
         </div>
         <div role="radiogroup" aria-label={t("mobile.create.colour")} onKeyDown={moveRadio} className="grid grid-cols-5 justify-items-center">
           {COLORS.map((value) => (
-            <button key={value} type="button" role="radio" aria-label={t(`mobile.create.colour.${value}`)} aria-checked={value === color} tabIndex={value === color ? 0 : -1} onClick={() => { if (value !== color) { setColor(value); haptic("pick"); } }} className="mobile-press flex size-11 items-center justify-center rounded-full">
+            <button key={value} type="button" role="radio" aria-label={t(MAUS_COLOR_LABEL[value])} aria-checked={value === color} tabIndex={value === color ? 0 : -1} onClick={() => { if (value !== color) { setColor(value); haptic("pick"); } }} className="mobile-press flex size-11 items-center justify-center rounded-full">
               <span className={cn("size-[30px] rounded-full", value === color && "ring-2 ring-ink ring-offset-[3px] ring-offset-(--color-menu)")} style={{ background: colorSwatch(value) }} />
             </button>
           ))}

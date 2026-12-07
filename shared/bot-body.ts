@@ -55,4 +55,12 @@ export const COSTUME_FOR_COLOR: Record<Exclude<MausColor, "silver" | "chrome" | 
   yellow: "mummy",
   coral: "vampire",
   pink: "spider",
+  lime: "monster",
+  indigo: "cat",
+  navy: "cat",
+  crimson: "bat",
+  lavender: "ghost",
+  rose: "spider",
+  magenta: "spider",
+  graphite: "skull",
 };
