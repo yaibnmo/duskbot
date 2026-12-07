@@ -877,6 +877,27 @@ describe("transcript viewport", () => {
     expect(longView.current.laterCount).toBe(0);
   });
 
+  it("keeps a tall row on screen mounted when scrolling up pages earlier, so the list never jumps to another part of the chat", () => {
+    const thread = rows(300);
+    // Rows that draw almost nothing (folded tool steps) at the top of the window, then one message full of pictures.
+    scroller.heights = new Map(thread.map((row, index) => [row.id, index < 240 ? 2 : index === 240 ? 2_000 : ROW]));
+    const view = mount({ messages: thread });
+    expect(view.current.hiddenCount).toBe(180);
+
+    view.act(() => {
+      scroller.scrollTop = 200;
+      view.current.scrollHandlers.onWheel({ deltaY: -40 } as never);
+      view.current.scrollHandlers.onScroll();
+    });
+
+    expect(view.current.hiddenCount).toBe(120);
+    const ids = view.current.windowedMessages.map((row) => row.id);
+    expect(ids).toContain("m240");
+    // the picture row stays where the reader saw it: 80px of it above the top edge
+    const top = scroller.querySelector('[data-mid="m240"]')!.getBoundingClientRect().top;
+    expect(top).toBe(-80);
+  });
+
   it("anchors forward paging to the bottom visible row and does not ping-pong back to pageEarlier (#205)", () => {
     const thread = rows(240);
     // Tall bubbles in the oldest page (unmounted by pageLater) and short tool chips in the newer pages.

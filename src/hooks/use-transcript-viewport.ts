@@ -382,16 +382,53 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     holdRowForPrepend(edge);
     setTranscriptWindow((w) => ({ ...w, ...next }));
   };
-  const pageEarlier = () => {
-    const { start, end, total } = shownWindow.current;
-    pageTo(boundedWindow({ start: expandWindowStart(start, pageRows), end: end >= total ? null : end }, total, mountedRows), "top");
+  // Which window rows (as viewport indices) are on screen now. A page step must keep them mounted: windows count rows,
+  // not pixels, so with tall rows (a message full of pictures) or rows that draw nothing (folded tool steps) a step could
+  // let go of the very rows the reader is looking at, and the list would jump to another part of the chat.
+  const viewportIndexById = useMemo(() => {
+    const byId = new Map<string, number>();
+    let visible = 0;
+    for (let i = 0; i < messages.length; i++) {
+      const message = messages[i]!;
+      const shown = !visibleIndices || isVisible!(message);
+      byId.set(message.id, shown ? visible : Math.max(0, visible - 1));
+      if (shown) visible++;
+    }
+    return byId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- visibleIndices already tracks isVisible
+  }, [messages, visibleIndices]);
+  const onScreenRange = (): { first: number; last: number } | null => {
+    const el = scrollRef.current;
+    if (!el || typeof el.querySelectorAll !== "function") return null;
+    const rect = el.getBoundingClientRect();
+    let first = -1;
+    let last = -1;
+    for (const row of el.querySelectorAll<HTMLElement>("[data-mid]")) {
+      const box = rowBox(row);
+      if (!box || box.bottom <= rect.top || box.top >= rect.bottom) continue;
+      const index = row.dataset.mid ? viewportIndexById.get(row.dataset.mid) : undefined;
+      if (index === undefined) continue;
+      if (first < 0 || index < first) first = index;
+      if (index > last) last = index;
+    }
+    return first < 0 ? null : { first, last };
   };
-  const pageLater = () => {
+  const pageEarlier = (keepOnScreen = false) => {
     const { start, end, total } = shownWindow.current;
-    pageTo(laterWindow({ start, end }, total, pageRows, mountedRows), "bottom");
+    const next = boundedWindow({ start: expandWindowStart(start, pageRows), end: end >= total ? null : end }, total, mountedRows);
+    const seen = keepOnScreen ? onScreenRange() : null;
+    if (seen && next.end !== null && next.end <= seen.last) next.end = seen.last + 1 >= total ? null : seen.last + 1;
+    pageTo(next, "top");
   };
-  const showEarlier = pageEarlier;
-  const showLater = pageLater;
+  const pageLater = (keepOnScreen = false) => {
+    const { start, end, total } = shownWindow.current;
+    const next = laterWindow({ start, end }, total, pageRows, mountedRows);
+    const seen = keepOnScreen ? onScreenRange() : null;
+    if (seen && next.start > seen.first) next.start = seen.first;
+    pageTo(next, "bottom");
+  };
+  const showEarlier = () => pageEarlier();
+  const showLater = () => pageLater();
   const olderPending = Boolean(state.loadingOlder[threadId]);
   const loadOlder = () => {
     holdRowForPrepend("top");
@@ -407,7 +444,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     if (expandingRef.current) return;
     if (hiddenCount > 0) {
       expandingRef.current = true;
-      pageEarlier();
+      // scrolling up into the top of the window: the rows on screen stay, so the list never jumps elsewhere
+      pageEarlier(true);
     } else if (hasMore && !olderPending) {
       expandingRef.current = true;
       loadOlder();
@@ -417,7 +455,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   const triggerAutoLater = () => {
     if (expandingRef.current || laterCount === 0) return;
     expandingRef.current = true;
-    pageLater();
+    pageLater(true);
   };
   const nearWindowEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight <= AUTO_EXPAND_TOP_THRESHOLD;
 
