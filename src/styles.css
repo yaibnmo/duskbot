@@ -394,6 +394,14 @@ a.link-pill:focus-visible {
   --identity-brown: #b16c31;
   --identity-silver: #a3aab3;
   --identity-chrome: #b3bac4;
+  --identity-lime: #7ac70f;
+  --identity-indigo: #706ee8;
+  --identity-navy: #5878d7;
+  --identity-crimson: #eb2d5d;
+  --identity-lavender: #a98bf0;
+  --identity-rose: #f2789f;
+  --identity-magenta: #e21cb4;
+  --identity-graphite: #737d8e;
 }
 
 /* ── Atelier ───────────────────────────────────────────────────────────────
@@ -466,6 +474,14 @@ a.link-pill:focus-visible {
   --identity-brown: #9d602c;
   --identity-silver: #666f7c;
   --identity-chrome: #646f80;
+  --identity-lime: #4c7b09;
+  --identity-indigo: #4744e2;
+  --identity-navy: #2a4bb0;
+  --identity-crimson: #b8123c;
+  --identity-lavender: #7c4fe8;
+  --identity-rose: #d71553;
+  --identity-magenta: #c2189b;
+  --identity-graphite: #565e6b;
 }
 
 /* ── Foundry ───────────────────────────────────────────────────────────────
@@ -542,6 +558,14 @@ a.link-pill:focus-visible {
   --identity-brown: #ae6a31;
   --identity-silver: #a3aab3;
   --identity-chrome: #b3bac4;
+  --identity-lime: #7ac70f;
+  --identity-indigo: #6d6be8;
+  --identity-navy: #5575d7;
+  --identity-crimson: #ea2657;
+  --identity-lavender: #a98bf0;
+  --identity-rose: #f2789f;
+  --identity-magenta: #de1bb2;
+  --identity-graphite: #717b8c;
 }
 
 /* ── Lagoon ────────────────────────────────────────────────────────────────
@@ -626,6 +650,14 @@ a.link-pill:focus-visible {
   --identity-brown: #955c2a;
   --identity-silver: #626a76;
   --identity-chrome: #5f6a7b;
+  --identity-lime: #487509;
+  --identity-indigo: #4744e2;
+  --identity-navy: #2a4bb0;
+  --identity-crimson: #b8123c;
+  --identity-lavender: #7747e7;
+  --identity-rose: #ce1450;
+  --identity-magenta: #c0189a;
+  --identity-graphite: #565e6b;
 }
 
 /* ── Graphite ─────────────────────────────────────────────────────────────
@@ -689,6 +721,14 @@ a.link-pill:focus-visible {
   --identity-brown: #b16c31;
   --identity-silver: #a3aab3;
   --identity-chrome: #b3bac4;
+  --identity-lime: #7ac70f;
+  --identity-indigo: #706ee8;
+  --identity-navy: #5878d7;
+  --identity-crimson: #eb2d5d;
+  --identity-lavender: #a98bf0;
+  --identity-rose: #f2789f;
+  --identity-magenta: #e21cb4;
+  --identity-graphite: #737d8e;
 }
 
 /* ── Linen ────────────────────────────────────────────────────────────────
@@ -753,6 +793,14 @@ a.link-pill:focus-visible {
   --identity-brown: #9a5f2b;
   --identity-silver: #646d79;
   --identity-chrome: #626d7e;
+  --identity-lime: #4a7909;
+  --identity-indigo: #4744e2;
+  --identity-navy: #2a4bb0;
+  --identity-crimson: #b8123c;
+  --identity-lavender: #7b4ce8;
+  --identity-rose: #d41452;
+  --identity-magenta: #c2189b;
+  --identity-graphite: #565e6b;
 }
 
 /* ── Dusk ─────────────────────────────────────────────────────────────────
@@ -815,6 +863,14 @@ a.link-pill:focus-visible {
   --identity-brown: #af6c31;
   --identity-silver: #a3aab3;
   --identity-chrome: #b3bac4;
+  --identity-lime: #7ac70f;
+  --identity-indigo: #6f6de8;
+  --identity-navy: #5777d7;
+  --identity-crimson: #ea2b5b;
+  --identity-lavender: #a98bf0;
+  --identity-rose: #f2789f;
+  --identity-magenta: #e11cb3;
+  --identity-graphite: #727d8e;
 }
 
 /* ── Daylight ─────────────────────────────────────────────────────────────
@@ -897,6 +953,14 @@ a.link-pill:focus-visible {
   --identity-brown: #a7662f;
   --identity-silver: #6d7683;
   --identity-chrome: #6a7688;
+  --identity-lime: #50820a;
+  --identity-indigo: #4744e2;
+  --identity-navy: #2a4bb0;
+  --identity-crimson: #b8123c;
+  --identity-lavender: #8459e9;
+  --identity-rose: #e51658;
+  --identity-magenta: #c2189b;
+  --identity-graphite: #565e6b;
   --shadow-float: 0 4px 12px -1px rgb(28 28 28 / 0.08), 0 2px 4px -2px rgb(28 28 28 / 0.06);
 }
 
@@ -973,6 +1037,14 @@ a.link-pill:focus-visible {
   --identity-brown: #a7662f;
   --identity-silver: #6d7683;
   --identity-chrome: #6a7688;
+  --identity-lime: #50820a;
+  --identity-indigo: #4744e2;
+  --identity-navy: #2a4bb0;
+  --identity-crimson: #b8123c;
+  --identity-lavender: #8459e9;
+  --identity-rose: #e51658;
+  --identity-magenta: #c2189b;
+  --identity-graphite: #565e6b;
   --shadow-float: 0 4px 12px -1px rgb(28 28 28 / 0.08), 0 2px 4px -2px rgb(28 28 28 / 0.06);
 }
 
@@ -1045,6 +1117,14 @@ a.link-pill:focus-visible {
   --identity-brown: #b16c31;
   --identity-silver: #a3aab3;
   --identity-chrome: #b3bac4;
+  --identity-lime: #7ac70f;
+  --identity-indigo: #706ee8;
+  --identity-navy: #5878d7;
+  --identity-crimson: #eb2d5d;
+  --identity-lavender: #a98bf0;
+  --identity-rose: #f2789f;
+  --identity-magenta: #e21cb4;
+  --identity-graphite: #737d8e;
 }
 
 /* ── Meadow ───────────────────────────────────────────────────────────────
@@ -1110,6 +1190,14 @@ a.link-pill:focus-visible {
   --identity-brown: #a8672f;
   --identity-silver: #6d7784;
   --identity-chrome: #6b778a;
+  --identity-lime: #51840a;
+  --identity-indigo: #4744e2;
+  --identity-navy: #2a4bb0;
+  --identity-crimson: #b8123c;
+  --identity-lavender: #855aea;
+  --identity-rose: #e71659;
+  --identity-magenta: #c2189b;
+  --identity-graphite: #565e6b;
 }
 
 /* ── Pop ──────────────────────────────────────────────────────────────────
@@ -1176,6 +1264,14 @@ a.link-pill:focus-visible {
   --identity-brown: #a1622d;
   --identity-silver: #69727f;
   --identity-chrome: #667284;
+  --identity-lime: #4e7e0a;
+  --identity-indigo: #4744e2;
+  --identity-navy: #2a4bb0;
+  --identity-crimson: #b8123c;
+  --identity-lavender: #7f53e9;
+  --identity-rose: #dd1555;
+  --identity-magenta: #c2189b;
+  --identity-graphite: #565e6b;
 }
 
 [data-skin="halloween"] {
@@ -1234,6 +1330,14 @@ a.link-pill:focus-visible {
   --identity-brown: #ae6b31;
   --identity-silver: #a3aab3;
   --identity-chrome: #b3bac4;
+  --identity-lime: #7ac70f;
+  --identity-indigo: #6d6be8;
+  --identity-navy: #5675d7;
+  --identity-crimson: #ea2758;
+  --identity-lavender: #a98bf0;
+  --identity-rose: #f2789f;
+  --identity-magenta: #df1cb2;
+  --identity-graphite: #717b8d;
 }
 
 /* Every popover and menu in the menu tone, flat in Midnight and on a soft lift in Daylight. A popover's rim is its
@@ -3440,6 +3544,14 @@ button:disabled.bg-danger {
 .bot-identity[data-bot-color="brown"] { color: var(--identity-brown); }
 .bot-identity[data-bot-color="silver"] { color: var(--identity-silver); }
 .bot-identity[data-bot-color="chrome"] { color: var(--identity-chrome); }
+.bot-identity[data-bot-color="lime"] { color: var(--identity-lime); }
+.bot-identity[data-bot-color="indigo"] { color: var(--identity-indigo); }
+.bot-identity[data-bot-color="navy"] { color: var(--identity-navy); }
+.bot-identity[data-bot-color="crimson"] { color: var(--identity-crimson); }
+.bot-identity[data-bot-color="lavender"] { color: var(--identity-lavender); }
+.bot-identity[data-bot-color="rose"] { color: var(--identity-rose); }
+.bot-identity[data-bot-color="magenta"] { color: var(--identity-magenta); }
+.bot-identity[data-bot-color="graphite"] { color: var(--identity-graphite); }
 
 .user-bubble-colored {
   box-shadow: none;

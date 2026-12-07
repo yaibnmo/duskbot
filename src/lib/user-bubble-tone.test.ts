@@ -27,6 +27,14 @@ const EXPECTED_BUBBLE: Record<MausColor, { light: string; dark: string }> = {
   brown: { light: "#a8672f", dark: "#a8672f" },
   silver: { light: "#1c1c1c", dark: "#3b3b3b" },
   chrome: { light: "#1c1c1c", dark: "#3b3b3b" },
+  lime: { light: "#64a600", dark: "#5f9e00" },
+  indigo: { light: "#4744e2", dark: "#4744e2" },
+  navy: { light: "#2a4bb0", dark: "#2a4bb0" },
+  crimson: { light: "#b8123c", dark: "#b8123c" },
+  lavender: { light: "#a283e8", dark: "#9b7de1" },
+  rose: { light: "#e66d95", dark: "#de668e" },
+  magenta: { light: "#c2189b", dark: "#c2189b" },
+  graphite: { light: "#565e6b", dark: "#565e6b" },
 };
 
 const SCHEMES: Scheme[] = ["light", "dark"];

@@ -250,7 +250,7 @@ async function manageAccount(): Promise<void> {
 /** What the account card says of the plan: Free, or dusk cloud with its plan. Renewal dates live on the billing page. */
 export function accountPlanText(plan: AccountPlanLine | undefined): string | null {
   if (!plan) return null;
-  if (plan.status === "free") return t("accounts.card.free");
+  if (plan.status === "free") return null; // version perso : pas de mention Free
   const name = cloudPlanLabel(plan.tier);
   if (plan.status === "inactive") return t("accounts.card.inactive", { plan: name });
   return t(plan.trial ? "accounts.card.trial" : "accounts.card.plan", { plan: name });

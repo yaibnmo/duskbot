@@ -78,7 +78,7 @@ it("without a photo the card shows the avatar drawn from the account id; a photo
   const card = host.querySelector<HTMLElement>("[data-accounts-active]")!;
   expect(card.querySelector("img")).toBeNull();
   expect(card.querySelector("[data-user-avatar]")?.getAttribute("data-user-avatar")).toBe("a");
-  expect(card.querySelector("[data-accounts-plan]")?.textContent).toBe("Free");
+  expect(card.querySelector("[data-accounts-plan]")).toBeNull();
   act(() => root.unmount());
   root = createRoot(host);
   bridge.list.mockResolvedValueOnce({ active: { id: "a", email: "zed@example.test", name: "Zed Ward", avatarUrl: "https://photos.example.test/gone.png" } } as never);
@@ -93,7 +93,7 @@ it("the plan line names the plan only, never a renewal or end date", async () =>
   const { accountPlanText } = await import("./AccountMenu");
   expect(accountPlanText({ status: "active", tier: "pro", renewsAt: at })).toBe("dusk cloud · Pro");
   expect(accountPlanText({ status: "active", tier: "pro", endsAt: at, cancelled: true })).toBe("dusk cloud · Pro");
-  expect(accountPlanText({ status: "free" })).toBe("Free");
+  expect(accountPlanText({ status: "free" })).toBeNull();
 });
 
 it("the avatar opens the picker: Shuffle rolls a drawing, Save keeps it on the account, and a failed save says so and keeps the picker", async () => {

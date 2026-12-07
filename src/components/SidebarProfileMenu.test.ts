@@ -498,7 +498,7 @@ describe("grok's profile menu", () => {
     items.at(-1)!.onSelect();
     expect(signOut).toHaveBeenCalledWith("acc-1");
     const free = grokProfileMenuItems({ ...base, accounts: { view: { active: { id: "acc-2", email: "bo@qa.dusk.test", plan: { status: "free" } } }, openSheet: null, signOut, add: vi.fn() } as never });
-    expect(free[0]).toMatchObject({ key: "who", label: "bo@qa.dusk.test", labelNote: "Free" });
+    expect(free[0]).toMatchObject({ key: "who", label: "bo@qa.dusk.test" }); expect(free[0]?.labelNote).toBeUndefined();
     const unknown = grokProfileMenuItems({ ...base, accounts: { view: { active: { id: "acc-3", email: "cy@qa.dusk.test" } }, openSheet: null, signOut, add: vi.fn() } as never });
     expect(unknown[0]?.subtitle).toBeUndefined();
   });

@@ -65,6 +65,7 @@ export type Surface = "cloud" | "vm" | "local" | "browser";
 export const MAUS_COLOR_NAMES = [
   "green", "blue", "red", "orange", "purple", "cyan", "pink",
   "yellow", "teal", "coral", "brown", "silver", "chrome",
+  "lime", "indigo", "navy", "crimson", "lavender", "rose", "magenta", "graphite",
 ] as const;
 export type MausColor = (typeof MAUS_COLOR_NAMES)[number];
 

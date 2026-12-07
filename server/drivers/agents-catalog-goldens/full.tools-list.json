@@ -896,7 +896,15 @@
               "yellow",
               "teal",
               "coral",
-              "brown"
+              "brown",
+              "lime",
+              "indigo",
+              "navy",
+              "crimson",
+              "lavender",
+              "rose",
+              "magenta",
+              "graphite"
             ],
             "description": "Avatar colour."
           },
@@ -2562,7 +2570,15 @@
               "coral",
               "brown",
               "silver",
-              "chrome"
+              "chrome",
+              "lime",
+              "indigo",
+              "navy",
+              "crimson",
+              "lavender",
+              "rose",
+              "magenta",
+              "graphite"
             ]
           },
           "replyStyle": {

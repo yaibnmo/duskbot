@@ -43,6 +43,14 @@ const EXPECTED_BUTTON: Record<MausColor, Record<Scheme, { fill: string; hover: s
   brown: { light: { fill: "#a8672f", hover: "#98581e" }, dark: { fill: "#a8672f", hover: "#b8763f" } },
   silver: { light: { fill: "#1c1c1c", hover: "#363636" }, dark: { fill: "#f5f5f5", hover: "#dbdbdb" } },
   chrome: { light: { fill: "#1c1c1c", hover: "#363636" }, dark: { fill: "#f5f5f5", hover: "#dbdbdb" } },
+  lime: { light: { fill: "#64a600", hover: "#599500" }, dark: { fill: "#5f9e00", hover: "#6eae24" } },
+  indigo: { light: { fill: "#4744e2", hover: "#3c31d0" }, dark: { fill: "#4744e2", hover: "#5356f4" } },
+  navy: { light: { fill: "#2a4bb0", hover: "#1e3ca0" }, dark: { fill: "#2a4bb0", hover: "#375ac1" } },
+  crimson: { light: { fill: "#b8123c", hover: "#a20031" }, dark: { fill: "#b8123c", hover: "#ca2b4a" } },
+  lavender: { light: { fill: "#a283e8", hover: "#9374d7" }, dark: { fill: "#9b7de1", hover: "#aa8cf2" } },
+  rose: { light: { fill: "#e66d95", hover: "#d55d86" }, dark: { fill: "#de668e", hover: "#f0769d" } },
+  magenta: { light: { fill: "#c2189b", hover: "#ae008a" }, dark: { fill: "#c2189b", hover: "#d431ab" } },
+  graphite: { light: { fill: "#565e6b", hover: "#48505d" }, dark: { fill: "#565e6b", hover: "#646c7a" } },
 };
 const buttonIcon = (color: MausColor, scheme: Scheme) =>
   color === "silver" || color === "chrome" ? { light: "#fcfcfc", dark: "#121212" }[scheme] : { light: "#ffffff", dark: "#f5f5f5" }[scheme];
