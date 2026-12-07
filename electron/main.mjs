@@ -3695,7 +3695,7 @@ function startDemoUpdates() {
 }
 /* the notice reads the same policy and bucket as the updater, so a release the updater holds back is not told either */ function noticePolicy() { return createPolicyGuard({ bucket: () => storedBucket(path.join(app.getPath("userData"), "update-bucket.json")), serverRuns: linkedServerVersion }); }
 function linkedServerVersion() { try { return vpsLink.view().compat?.server ?? null; } catch { return null; } }
-function startAppUpdates(notice) {
+function startAppUpdates(notice) { if (process.env.DUSK_OFFICIAL_UPDATES !== "1") return; /* version perso : mises à jour par la synchro git du fork */
   const updateDir = path.join(app.getPath("userData"), "app-update");
   const installedHere = () => (process.env.APPIMAGE ? swappedVersion(updateDir) === app.getVersion() : fs.existsSync(path.join(updateDir, process.platform === "win32" ? `DuskBot-${app.getVersion()}-setup.exe` : `DuskBot-${app.getVersion()}-${process.arch}.zip`)));
   if (justUpdated(jsonFile(path.join(app.getPath("userData"), "app-version.json")), app.getVersion(), installedHere)) {
