@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { formatTime, initialState, type Bot } from "@/state/store";
+import { formatRowTime } from "@/lib/format-time";
 
 vi.mock("./DesktopCapabilities", () => ({
   useDesktopCapabilities: () => ({}),
@@ -89,7 +90,8 @@ describe("BotListItem", () => {
       const markup = draw(bot({
         messages: [spoken, { id: "b1", role: "bot", kind: "text", text: "Sunny in Pune.", at: at(1) }, record] as Bot["messages"],
       }), { selected: true });
-      expect(markup).toContain(formatTime(at(1)));
+      // perso: simple rows date an older reply (OpenBot's row time), so compare with the same formatting
+      expect(markup).toContain(formatRowTime(at(1)));
       expect(markup).not.toContain(formatTime(at(2)));
     });
 

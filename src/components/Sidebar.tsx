@@ -15,6 +15,7 @@ import { BotAvatar } from "./Avatar";
 import { hoverGaze } from "./mascot-engine";
 import { usePhoneDrawer } from "./SidebarDrawer";
 import { botTooltip } from "./BotModelBadge"; import { SidebarBotRole } from "./BotRole";
+import { roleBadge, setSidebarFilter, useAvatarStyle, useShortRole, useSidebarFilter } from "@/lib/perso-look"; import { SidebarFilterTabs, SidebarUnreadEmpty } from "./SidebarFilterTabs"; import { formatRowTime } from "@/lib/format-time";
 import { useBotMarkState } from "./mascot-presence";
 import { cn } from "@/lib/cn";
 import { useHeldMenuMotion, useMenuMotion } from "./MenuMotion";
@@ -524,13 +525,15 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   const iconOnly = density === "icons";
   useEffect(() => { if (iconOnly) setRenaming(false); }, [iconOnly]);
   const simpleRow = !iconOnly;
-  const avatarSize = iconOnly ? 36 : 40;
+  const plush = useAvatarStyle() === "plush";
+  const avatarSize = iconOnly ? (plush ? 40 : 36) : plush ? 48 : 40;
   const visible = useVisibleMessages(bot);
-  const last = lastNonReceipt(visible);
   const title = bot.title.trim();
+  const shortRole = useShortRole(bot.id);
+  const badge = roleBadge(shortRole, title, bot.chiefOfStaff ? t("sidebar.bot.chiefOfStaff") : null);
   const rowClass = cn(
     "flex w-full items-center rounded-xl text-left", SIMPLE_ROW_FOCUS,
-    iconOnly ? "h-[52px] justify-center" : cn("gap-2.5 rounded-[12px] p-2 leading-[normal] tracking-[0.24px] md:h-[58px]", ROW_PRESS),
+    iconOnly ? "h-[52px] justify-center" : cn("gap-2.5 rounded-[12px] p-2 leading-[normal] tracking-[0.24px]", plush ? "md:h-[66px]" : "md:h-[58px]", ROW_PRESS),
     !iconOnly && "max-md:rounded-2xl max-md:py-2.5",
     simpleRow ? rowSurface(selected) : selected ? "bg-raised" : "hover:bg-raised/50",
   );
@@ -543,6 +546,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   const slot = useShortcutSlot(bot.id, simpleRow && !renaming && !deleting);
   const bold = simpleRow && unread && !waiting;
   const shown = useMemo(() => withNewerPreview(visible, bot.previewMessages), [visible, bot.previewMessages]);
+  const last = lastNonReceipt(visible) ?? lastNonReceipt(shown);
   const mainLine = useMainThreadLine(bot, simpleRow && awayFromMainThread(bot) && !lastLine(bot, shown, instances), instances);
   const preview = waiting ? simpleRow ? grokWaiting(waitingLine(bot, shown, instances)) : t("sidebar.preview.waiting") : teammateWait ? t("sidebar.preview.waitingOnTeammate") : simpleRow && working ? workingLabel ?? lastLine(bot, shown, instances) : queued ? t("task.queued") : botPreview(bot, shown, instances) || mainLine;
   // grok names a row with what it is doing: "Manager, Main Bot, Needs attention", "Koder, Working", "Content, Unread activity"
@@ -636,14 +640,21 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
               </Phone>
             )}
             {!simpleRow && title && !renaming && <SidebarBotRole role={title} />}
+            {simpleRow && badge && !nameField && (
+              <span data-testid="bot-role-badge" title={title || badge}
+                className="inline-flex h-[18px] max-w-[9.5rem] shrink-0 items-center truncate rounded-[6px] border border-ink/[0.1] bg-ink/[0.04] px-1.5 text-[12px] font-medium leading-none text-ink-secondary">
+                <span className="sr-only">, </span><span className="truncate">{badge}</span>
+              </span>
+            )}
           </span>
           {last && !renaming && (
             <span className={cn(
               "shrink-0 text-[12px] tabular-nums text-ink-secondary transition-opacity",
               // Phones show the time on every row; elsewhere only the selected row, until its actions appear.
-              selected && !simpleRow ? "group-hover:opacity-0 group-focus-within:opacity-0 touch:opacity-0 max-md:touch:opacity-100" : "hidden max-md:inline",
+              simpleRow ? "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 touch:opacity-0 max-md:touch:opacity-100"
+                : selected ? "group-hover:opacity-0 group-focus-within:opacity-0 touch:opacity-0 max-md:touch:opacity-100" : "hidden max-md:inline",
             )}>
-              {formatTime(last.at)}
+              {simpleRow ? formatRowTime(last.at) : formatTime(last.at)}
             </span>
           )}
           {simpleRow && (slot ? <ShortcutBadge n={slot} /> : (unread || waiting) && <RowDot waiting={waiting} />)}
@@ -928,9 +939,17 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
         b.tasks?.some((task) => !apartThread(task) && task.title.toLowerCase().includes(q)) ||
         b.projects?.some((folder) => folder.name.toLowerCase().includes(q)),
     );
-  const visibleGroups = state.groups.filter((g) => !q || g.name.toLowerCase().includes(q) || g.tasks?.some((task) => task.title.toLowerCase().includes(q)));
+  // OpenBot's All / Unread: a search or the column of avatars always lists everything; the open bot stays listed so
+  // reading it does not make it vanish under the pointer.
+  const sidebarFilter = useSidebarFilter();
+  const onlyUnread = sidebarFilter === "unread" && !q && !rail;
+  const hasNews = (bot: Bot) => botShowsUnread(bot) || sidebarBotStatus(bot, state.pendingQueued).waiting;
+  const unreadCount = state.bots.filter((bot) => !bot.hidden && hasNews(bot)).length + state.groups.filter((group) => group.unread).length;
+  const listedBots = onlyUnread ? matchingBots.filter((bot) => hasNews(bot) || bot.id === openRowId) : matchingBots;
+  const visibleGroups = state.groups.filter((g) => !q || g.name.toLowerCase().includes(q) || g.tasks?.some((task) => task.title.toLowerCase().includes(q)))
+    .filter((g) => !onlyUnread || g.unread || g.id === openRowId);
   const viewerEmail = useViewerEmail();
-  const parts = partitionSidebarBots(botDrag.preview(matchingBots), { viewerEmail, welcoming: useWelcomingBot() });
+  const parts = partitionSidebarBots(botDrag.preview(listedBots), { viewerEmail, welcoming: useWelcomingBot() });
   const mainBotId = myDefaultBot(state.bots, viewerEmail)?.id ?? parts.unsectionedChief?.id ?? parts.sectionChiefs[0]?.id;
   // grok keeps its main bot a row like any other, in its own section, marked with a star
   const placed = simpleDesk
@@ -951,7 +970,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
   const { primary, unsectionedChief, sectionChiefs, sectionedBots, unsectionedBots } = saved;
   const { botChats, sectionedRooms, unsectionedRooms } = partitionSidebarGroups(visibleGroups);
 
-  const sectionNames: string[] = [...(state.sections ?? []).filter((name) => !q || name.toLowerCase().includes(q.toLowerCase())), ...botDrag.pending];
+  const sectionNames: string[] = [...(onlyUnread ? [] : state.sections ?? []).filter((name) => !q || name.toLowerCase().includes(q.toLowerCase())), ...botDrag.pending];
   for (const bot of sectionedBots) {
     if (!sectionNames.includes(bot.section!)) sectionNames.push(bot.section!);
   }
@@ -962,7 +981,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
     if (!sectionNames.includes(group.section!)) sectionNames.push(group.section!);
   }
   const ranks = recentOrder ? new Map(recent([...placed.unsectionedBots, ...placed.sectionedBots]).map((bot, index) => [bot.id, index])) : null;
-  const drops = botDrag.arrange({ enabled: sections.interactive && !phone, main: saved.unsectionedBots, sectioned: saved.sectionedBots, departments: sectionNames, bots: state.bots, taken: departmentNames(state), ranks });
+  const drops = botDrag.arrange({ enabled: sections.interactive && !phone && !onlyUnread, main: saved.unsectionedBots, sectioned: saved.sectionedBots, departments: sectionNames, bots: state.bots, taken: departmentNames(state), ranks });
   const naturalSectionIds = [
     ...(pinnedBots.length > 0 && !universalPins && !simpleDesk ? [PINNED_SECTION_ID] : []),
     ...(unsectionedRooms.length > 0 ? [CHANNELS_SECTION_ID] : []),
@@ -1125,6 +1144,8 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
 
       <OrganizationIdentity compact={density === "icons"} />
       {!phone && simple && searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} />}
+      {simple && !q && state.bots.some((bot) => !bot.hidden) && <SidebarFilterTabs filter={sidebarFilter} unread={unreadCount}
+        onNewSection={sections.interactive && !remoteClient && !phone ? () => { setSidebarFilter("all"); botDrag.startNew([]); } : undefined} />}
       {universalPins && pinnedBots.length > 0 && !simpleDesk && (
         <div
           data-sidebar-universal-pins=""
@@ -1261,7 +1282,8 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
               </div>
             );
           })}
-          {nothingListed && <SidebarEmpty canAdd={teamSettingsAllowed !== false} />}
+          {nothingListed && !onlyUnread && <SidebarEmpty canAdd={teamSettingsAllowed !== false} />}
+          {onlyUnread && listedBots.length === 0 && visibleGroups.length === 0 && <SidebarUnreadEmpty />}
           {simpleDesk && !q && <SidebarArchivedSection bots={state.bots} />}
           <MovedBotRows bots={state.bots} /><SearchResults query={query} onLanded={() => { setQuery(""); setSearchOpen(false); }} />
           {showPinnedCircleThreads && (

@@ -9,7 +9,7 @@ import {
   autoScrollStep, clampLift, landingTop, pressStep, releaseMove, reorderShifts, reorderTarget, sameTarget, SLIDE_EASE, SLIDE_MS, TOUCH_HOLD_MS,
   type Press, type ReorderShifts, type ReorderSnapshot, type ReorderTarget,
 } from "@/lib/sidebar-reorder";
-import type { Action, Bot } from "@/state/store";
+import { api, type Action, type Bot } from "@/state/store";
 import { moveBotsToSection, renameDepartment, saveBotOrder, useMayMoveBots } from "./bot-sections";
 import { friendlyError } from "@/lib/plain-error";
 
@@ -327,7 +327,12 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     setNaming(null);
     if (current.kind === "new") {
       const name = draft.trim() || current.name;
-      moveBotsToSection(dispatch, current.botIds.filter((id) => latest.current.bots.some((bot) => bot.id === id && !bot.hidden)), name);
+      const botIds = current.botIds.filter((id) => latest.current.bots.some((bot) => bot.id === id && !bot.hidden));
+      if (botIds.length) moveBotsToSection(dispatch, botIds, name);
+      // an empty section, made from the sidebar's own button: the server keeps its name until bots are dragged in
+      else void api("/api/sidebar-sections", { method: "POST", body: JSON.stringify({ name, botIds: [] }) })
+        .then(({ sections }: { sections: string[] }) => dispatch({ type: "sections", sections }))
+        .catch((cause) => onError(failure(cause)));
       onNamed(name);
       return;
     }

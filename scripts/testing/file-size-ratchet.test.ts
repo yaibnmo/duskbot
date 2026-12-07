@@ -17,7 +17,7 @@ const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
   "server/store.ts": 2348,
-  "src/components/Sidebar.tsx": 1446,
+  "src/components/Sidebar.tsx": 1468, // perso: onglets Tout / Non lu
   "server/drivers/claude.ts": 2101,
   "server/routines.ts": 1565,
   "src/components/ComputerPanel.tsx": 1692,
@@ -53,7 +53,7 @@ const LINES: Record<string, number> = {
   "electron/cloud-account.mjs": 1289,
   "server/composio.ts": 1107,
   "server/browser-runtime.ts": 1132,
-  "shared/wire.ts": 1050,
+  "shared/wire.ts": 1051, // perso: couleurs en plus
   "server/drivers/acp/core.ts": 1920,
   "src/components/Composer.tsx": 1229,
   "server/memory-upkeep.ts": 1400,

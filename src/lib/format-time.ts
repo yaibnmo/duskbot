@@ -18,3 +18,20 @@ export function formatTime(at: number) {
   if (clock?.locale !== locale) clock = { locale, format: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: deviceHourCycle() }) };
   return clock.format.format(date);
 }
+
+/** A sidebar row's last-message time: the time today, "Yesterday" in the app's language, the weekday within a week,
+ * else the day and month. */
+export function formatRowTime(at: number, now = Date.now()): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "";
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOfDay(new Date(now)) - startOfDay(date)) / 86_400_000);
+  const locale = activeLocale();
+  if (days <= 0) return formatTime(at);
+  if (days === 1) {
+    const word = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-1, "day");
+    return word.charAt(0).toLocaleUpperCase(locale) + word.slice(1);
+  }
+  if (days < 7) return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(date);
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(date);
+}

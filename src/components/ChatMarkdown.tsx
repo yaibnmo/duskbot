@@ -1,4 +1,5 @@
 // Security: model output never reaches the DOM as raw HTML (no rehype-raw); Shiki's output is generator-escaped.
+import { MessagePreview, PREVIEW_LANGS } from "./MessagePreviews";
 import { createContext, memo, use, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps, type Options as MarkdownOptions } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -580,6 +581,11 @@ function MarkdownCode({ node, children }: BlockProps) {
   const code = flat(child?.props?.children).replace(/\n$/, "");
   if (lang.trim().toLowerCase() === "mermaid") {
     return <MermaidDiagram code={code} />;
+  }
+  const fence = lang.trim().toLowerCase();
+  if (PREVIEW_LANGS.has(fence)) {
+    const meta = (node as { children?: { data?: { meta?: unknown } }[] })?.children?.[0]?.data?.meta;
+    return <MessagePreview lang={fence} code={code} meta={typeof meta === "string" ? meta : undefined} />;
   }
   return <CodeBlock code={code} lang={lang} initialWrap={wrap} />;
 }

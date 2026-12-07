@@ -15,6 +15,8 @@ import { hoverGaze, type MarkReaction } from "./mascot-engine";
 import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotFaceInk, type BotAvatarCrop, type MascotFaceColor } from "../../shared/bot-avatar";
 import { bodyShapeFor, type StoredBodyId } from "../../shared/bot-body";
 import { useHalloweenDressed, wornBody } from "@/lib/halloween-dress";
+import { usePlushShape, useAvatarStyle, useWorkingFaces } from "@/lib/perso-look";
+import { PlushAvatar, plushStateFor } from "./PlushAvatar";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
@@ -205,6 +207,9 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
   const profile = botAvatarProfile(bot);
   const dressed = useHalloweenDressed();
   const [imageFailed, setImageFailed] = useState(false);
+  const style = useAvatarStyle();
+  const faces = useWorkingFaces();
+  const plushShape = usePlushShape(bot.id);
 
   useEffect(() => setImageFailed(false), [profile.avatarUrl]);
 
@@ -213,6 +218,18 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
     hasUrl: Boolean(profile.avatarUrl),
     imageFailed,
   });
+
+  if (outcome !== "flatImage" && style === "plush" && bot.id && !readable) {
+    return (
+      <PlushAvatar
+        shape={plushShape}
+        color={MASCOT_INK[bot.color] ?? MASCOT_INK.green}
+        size={size}
+        state={plushStateFor(mascotProps.state, faces)}
+        label={label ?? bot.name}
+      />
+    );
+  }
 
   if (outcome !== "flatImage") {
     return (

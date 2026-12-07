@@ -5,6 +5,7 @@ import { TableDialog } from "./RichTable";
 import { PdfFileContent } from "./PdfFilePreview";
 import { readTableResponse, TableFileContent } from "./TableFilePreview";
 import { tableDelimiter } from "@/lib/table-data";
+import { readDocx, type DocxBlock } from "@/lib/docx-text";
 import { t } from "@/lib/i18n";
 import { friendlyError } from "@/lib/plain-error";
 
@@ -17,7 +18,7 @@ export function isHtmlFile(name: string): boolean {
   return /\.html?$/i.test(name);
 }
 
-export type FilePreviewKind = "html" | "markdown" | "text" | "pdf" | "table";
+export type FilePreviewKind = "html" | "markdown" | "text" | "pdf" | "table" | "docx";
 
 /** A file a bot sends that opens in a preview first, where it can still be saved; any other file saves at once. */
 export function filePreviewKind(name: string): FilePreviewKind | null {
@@ -25,6 +26,7 @@ export function filePreviewKind(name: string): FilePreviewKind | null {
   if (/\.(md|markdown)$/i.test(name)) return "markdown";
   if (/\.(txt|log|json|ya?ml)$/i.test(name)) return "text";
   if (/\.pdf$/i.test(name)) return "pdf";
+  if (/\.docx$/i.test(name)) return "docx";
   if (tableDelimiter(name)) return "table";
   return null;
 }
@@ -61,6 +63,7 @@ export function useFilePreview(path: string, name: string, message?: MessageAtta
         {kind === "html"
           ? <HtmlFileContent key={key} path={path} name={name} message={message} />
           : kind === "pdf" ? <PdfFileContent key={key} path={path} message={message} />
+          : kind === "docx" ? <DocxFileContent key={key} path={path} name={name} message={message} />
           : kind === "table" ? <TableFileContent key={key} path={path} name={name} message={message} delimiter={tableDelimiter(name) ?? tableDelimiter(path) ?? ","} />
           : <TextFileContent key={key} path={path} name={name} message={message} markdown={kind === "markdown"} />}
       </TableDialog>
@@ -194,4 +197,46 @@ export function TextFileContent({ path, name, message, markdown }: { path: strin
 
 export function HtmlPreviewFrame({ source, name }: { source: string; name: string }) {
   return <iframe sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreviewDocument(source)} title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-lg border border-transparent bg-white" />;
+}
+
+/** A Word file read in place: headings, paragraphs, lists and tables, with the save key beside it. */
+function DocxFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
+  const [attempt, setAttempt] = useState(0);
+  const [blocks, setBlocks] = useState<DocxBlock[] | null>(null);
+  const [error, setError] = useState<PreviewError | null>(null);
+  const save = useLocalFileSave(path, name, message);
+  useEffect(() => {
+    const controller = new AbortController();
+    setError(null);
+    setBlocks(null);
+    void (async () => {
+      try {
+        const response = await requestMessageFile(path, message, controller.signal);
+        const next = await readDocx(await response.arrayBuffer());
+        if (!controller.signal.aborted) setBlocks(next);
+      } catch (reason) {
+        if (!controller.signal.aborted) setError(fileGone(reason) ? "gone" : reason instanceof Error && reason.message === "size" ? "size" : "load");
+      }
+    })();
+    return () => controller.abort();
+  }, [path, message.threadId, message.messageId, attempt]);
+  if (error) return <PreviewTrouble error={error} page={false} reload={() => setAttempt(attempt + 1)} />;
+  if (blocks === null) return <PreviewLoading page={false} />;
+  return <div className="flex flex-col gap-2">
+    <div className="flex items-center justify-end gap-1">
+      <SaveIconButton name={name} save={save} retryable={save.state === "failed" && !save.outsideWorkspace} />
+    </div>
+    <div data-file-preview="docx" data-selectable="" className="max-h-[72dvh] overflow-auto rounded-lg bg-white px-8 py-6 text-[14px] leading-6 text-[#1f2328]">
+      {blocks.length === 0 && <p className="text-[#6b7280]">Document vide.</p>}
+      {blocks.map((block, index) => block.kind === "table" ? (
+        <table key={index} className="my-3 w-full border-collapse text-[13px]">
+          <tbody>{block.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className="whitespace-pre-wrap border border-[#d0d7de] px-2 py-1 align-top">{cell}</td>)}</tr>)}</tbody>
+        </table>
+      ) : block.kind === "h1" ? <h1 key={index} className="mb-2 mt-4 text-[22px] font-semibold leading-8">{block.text}</h1>
+        : block.kind === "h2" ? <h2 key={index} className="mb-1.5 mt-3.5 text-[18px] font-semibold leading-7">{block.text}</h2>
+        : block.kind === "h3" ? <h3 key={index} className="mb-1 mt-3 text-[16px] font-semibold">{block.text}</h3>
+        : block.kind === "li" ? <p key={index} className="my-0.5 ps-5 whitespace-pre-wrap before:-ms-4 before:me-2 before:content-['•']">{block.text}</p>
+        : <p key={index} className="my-2 whitespace-pre-wrap">{block.text}</p>)}
+    </div>
+  </div>;
 }

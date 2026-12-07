@@ -1,3 +1,4 @@
+import { AvatarStyleRow, BotLookRows, WorkingFacesRow } from "./PersoLookRows";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useSettledReveal } from "./settled-reveal";
 import { cn } from "@/lib/cn";
@@ -221,6 +222,9 @@ export function GeneralPane({ has, remoteActive }: { has: Has; remoteActive: boo
           <AccentRow />
           <TalkingStyleRow />
           <LanguageRow simple />
+          <AvatarStyleRow />
+          <WorkingFacesRow />
+          <BotLookRows />
           <BotOrderRow />
           <PeerRepliesRow />
           <AmbientRows />

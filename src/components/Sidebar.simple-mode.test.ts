@@ -285,7 +285,8 @@ describe("bot-first sidebar", () => {
     expect(markup).toContain('<span class="sr-only">Main bot</span>');
     expect(markup).not.toContain('data-testid="chief-crown"');
     expect(markup).not.toContain("gi-pin");
-    expect(markup).not.toMatch(/tabular-nums text-ink-secondary transition-opacity group-hover:opacity-0/);
+    // perso: OpenBot's row time shows on simple rows too, hidden while the row's actions show
+    expect(markup).toMatch(/tabular-nums text-ink-secondary transition-opacity group-hover:opacity-0/);
     const row = findElement(tree, "data-sidebar-bot-row", bot.id)!;
     expect(row.props.title).toBeUndefined();
   });

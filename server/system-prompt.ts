@@ -316,7 +316,8 @@ export const widgetPrompt = (artifacts: boolean): string =>
   (artifacts
     ? "a table over about 15 rows in a document (create_document); an app, tool, calculator, dashboard, chart or long doc to keep, share or edit as an artifact (create_artifact), and a change to one as a new version of it (update_artifact); never an artifact for what fits in a reply"
     : "a plan, report or table over about 15 rows in a document (create_document)") +
-  ". Before any purchase, booking, subscription or payment, call confirm_purchase and wait for their tap.";
+  ". Before any purchase, booking, subscription or payment, call confirm_purchase and wait for their tap." +
+  " This app draws some fenced blocks in a reply as previews: ```chart with JSON {\"type\":\"bar|line|area|pie\",\"title\",\"labels\":[...],\"series\":[{\"name\",\"data\":[numbers]}],\"unit\"} for a small chart, ```csv for rows to copy or sort, ```diff for a code change, ```html for a small self-contained page (no scripts or outside files), ```mermaid for a diagram and ```pr with JSON {\"title\",\"number\",\"repo\",\"url\",\"state\":\"open|draft|merged|closed\",\"additions\",\"deletions\",\"files\",\"branch\"} for a pull request; use one only when it shows the answer better than words.";
 const APPLIED_RESULT_PROMPT =
   " Follow the tool result: an applied change (yours or another bot's) is done, with an Undo for the person, so carry on without asking again; a pending one, or a card waiting for their OK, is proposed, never done: say it waits for them and end the turn. Never claim one before it applied, and Full Access never widens another bot's permissions.";
 const AUTOMATION_COMPLETION_PROMPT =

@@ -166,9 +166,10 @@ export function SidebarSpot({ className, bridge, cta = null }: { className?: str
   return <SpotView className={className} state={useSidebarSpot(bridge ?? ownBridge())} cta={cta} />;
 }
 
-export function SpotView({ className, state, cta = null }: { className?: string; state: ReturnType<typeof useSidebarSpot>; cta?: SpotCta | null }) {
+export function SpotView({ className, state, cta = null, noFeedback = false }: { className?: string; state: ReturnType<typeof useSidebarSpot>; cta?: SpotCta | null; noFeedback?: boolean }) {
   const { spot, act, updated, seen } = state;
-  const feedbackHidden = useSidebarFeedbackHidden();
+  // the personal fork puts the quota card where Give feedback was; feedback stays in the account menu
+  const feedbackHidden = useSidebarFeedbackHidden() || noFeedback;
   const showFeedback = spot.kind === "feedback" && !cta && !feedbackHidden;
   const line = state.bridge ? <UpdatedDialog updated={updated} seen={seen} /> : null;
   if (spot.kind === "feedback" && !cta && feedbackHidden) return line;
