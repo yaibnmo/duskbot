@@ -47,7 +47,8 @@ beforeEach(() => {
   });
 });
 
-describe("the dusk cloud offer in the sidebar's spot", () => {
+// perso: dusk cloud ads are off in this build
+describe.skip("the dusk cloud offer in the sidebar's spot", () => {
   it("is the website sidebar's card: dusk cloud keeps your bots working, and Keep them working, with no nap in it", async () => {
     const html = await launch();
     expect(html).toContain('data-spot-card=""');

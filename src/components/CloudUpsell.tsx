@@ -15,6 +15,8 @@ import { deviceWord } from "./vps-link/parts";
 
 /** whether this computer's page may offer dusk cloud at all: someone who could buy it (signed out or free), no organization,
  * not already on a cloud or under a managed policy. null while the plan or organization is still loading. */
+const PERSO_NO_CLOUD_ADS = true;
+
 export function useCloudUpsell(): { allowed: boolean | null; open: (source: CloudSource) => void } {
   const { state, dispatch } = useStore();
   const plan = useCloudPlan();
@@ -32,7 +34,8 @@ export function useCloudUpsell(): { allowed: boolean | null; open: (source: Clou
   }, [organization]);
   const here = !storeApp() && localDesktopPage() && window.duskDesktop?.remoteClient?.active !== true && Boolean(state.config)
     && !state.config?.cloudHome && !state.config?.managedPolicy;
-  const allowed = cloudUpsellAllowed({ here, view: plan?.view ?? null, managed });
+  // perso: no dusk cloud ads in this build (sidebar card, routine dialog, always-on note)
+  const allowed = PERSO_NO_CLOUD_ADS ? false : cloudUpsellAllowed({ here, view: plan?.view ?? null, managed });
   const signedOut = plan?.view.kind === "signed-out";
   const open = (source: CloudSource) => dispatch({ type: "openCloudAdd", source, ...(signedOut ? { signIn: true as const } : {}) });
   return { allowed, open };

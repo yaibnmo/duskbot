@@ -7,7 +7,7 @@ import { ProviderMark } from "./ProviderIcons";
 
 /**
  * The always-visible plan quota card that takes Give feedback's place at the foot of the sidebar: one line per signed-in
- * AI plan (Claude, Gemini, Codex...), with its 5-hour and weekly windows. A press opens Settings > Usage.
+ * paid AI plan (Claude, Gemini...), as two rings: outer = 5-hour window, inner = week. A press opens Settings > Usage.
  */
 
 interface PlanWindow { available: boolean; usedPercent: number | null; resetsAt: string | null }
@@ -56,54 +56,65 @@ function resetIn(at: string | null, now: number): string | null {
   return `${mins} min`;
 }
 
-function Bar({ used, display, label }: { used: number; display: UsageDisplay; label: string }) {
-  const level = tone(used);
-  const shown = shownShare(used, display);
+const TONE_STROKE = { ok: "stroke-ink/70", warn: "stroke-[#e0a325]", out: "stroke-danger" } as const;
+
+/** One circle: track plus the used (or left) arc, starting at twelve o'clock. */
+function Arc({ radius, width, share, level }: { radius: number; width: number; share: number | null; level: "ok" | "warn" | "out" }) {
+  const length = 2 * Math.PI * radius;
+  return <>
+    <circle cx={18} cy={18} r={radius} fill="none" strokeWidth={width} className="stroke-ink/[0.09]" />
+    {share !== null && share > 0 && <circle cx={18} cy={18} r={radius} fill="none" strokeWidth={width} strokeLinecap="round"
+      className={cn("transition-[stroke-dashoffset] duration-300", TONE_STROKE[level])}
+      strokeDasharray={length} strokeDashoffset={length * (1 - Math.max(3, share) / 100)} transform="rotate(-90 18 18)" />}
+  </>;
+}
+
+/** Outer ring = the 5-hour window, inner ring = the week, the provider's mark in the middle (as on the mockup). */
+function Rings({ five, week, display, driver }: { five: number | null; week: number | null; display: UsageDisplay; driver: string }) {
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-1.5" title={label}>
-      <span role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(shown)}
-        className="h-[5px] min-w-0 flex-1 overflow-hidden rounded-full bg-ink/[0.08]">
-        <span className={cn("block h-full rounded-full transition-[width] duration-300",
-          level === "out" ? "bg-danger" : level === "warn" ? "bg-[#e0a325]" : "bg-ink/60")}
-          style={{ width: `${Math.max(shown > 0 ? 3 : 0, shown)}%` }} />
-      </span>
-      <span className={cn("w-8 shrink-0 text-end text-[11px] tabular-nums leading-none",
-        level === "out" ? "text-danger" : "text-ink-secondary")}>{Math.round(shown)}%</span>
+    <span className="relative inline-flex size-9 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 36 36" className="absolute inset-0 size-9" aria-hidden="true">
+        <Arc radius={16} width={3} share={five === null ? null : shownShare(five, display)} level={tone(five ?? 0)} />
+        <Arc radius={11.5} width={2.5} share={week === null ? null : shownShare(week, display)} level={tone(week ?? 0)} />
+      </svg>
+      <ProviderMark driverKind={DRIVER_MARK[driver] ?? driver} size={12} className="relative" />
     </span>
   );
 }
 
-function ProviderLine({ provider, display, now }: { provider: PlanProvider; display: UsageDisplay; now: number }) {
+function ProviderTile({ provider, display, now }: { provider: PlanProvider; display: UsageDisplay; now: number }) {
   const five = readable(provider.fiveHour);
   const week = readable(provider.weekly);
   const verb = display === "left" ? "restant" : "utilisé";
   const fiveReset = resetIn(provider.fiveHour?.resetsAt ?? null, now);
   const weekReset = resetIn(provider.weekly?.resetsAt ?? null, now);
+  // the line under the name follows the 5-hour window while one is open, else the week's
+  const main = five ?? week ?? 0;
+  const mainReset = five !== null ? fiveReset : weekReset;
+  const level = tone(main);
+  const title = [
+    five !== null ? `5 h : ${Math.round(shownShare(five, display))} % ${verb}${fiveReset ? `, reset dans ${fiveReset}` : ""}` : "5 h : pas de session en cours",
+    week !== null ? `Semaine : ${Math.round(shownShare(week, display))} % ${verb}${weekReset ? `, reset dans ${weekReset}` : ""}` : null,
+  ].filter(Boolean).join("\n");
+  const name = provider.plan ? `${provider.name} ${provider.plan}` : provider.name;
   return (
-    <div data-quota-provider={provider.id} className="flex flex-col gap-1">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <ProviderMark driverKind={DRIVER_MARK[provider.driver] ?? provider.driver} size={13} className="shrink-0" />
-        <span className="min-w-0 truncate text-[13px] font-medium leading-4 text-ink">{provider.name}</span>
-        {provider.plan && <span className="shrink-0 truncate text-[11px] leading-4 text-ink-tertiary">{provider.plan}</span>}
-      </div>
-      {!provider.ok ? (
-        <span className="text-[12px] leading-4 text-ink-secondary">À reconnecter</span>
-      ) : five === null && week === null ? (
-        <span className="text-[12px] leading-4 text-ink-secondary">Pas de limite lue</span>
-      ) : (
-        <div className="flex items-center gap-2.5">
-          {five !== null && <span className="flex min-w-0 flex-1 items-center gap-1">
-            <span className="shrink-0 text-[11px] text-ink-tertiary">5 h</span>
-            <Bar used={five} display={display} label={`5 h : ${Math.round(shownShare(five, display))} % ${verb}${fiveReset ? `, reset dans ${fiveReset}` : ""}`} />
-          </span>}
-          {week !== null && <span className="flex min-w-0 flex-1 items-center gap-1">
-            <span className="shrink-0 text-[11px] text-ink-tertiary">7 j</span>
-            <Bar used={week} display={display} label={`Semaine : ${Math.round(shownShare(week, display))} % ${verb}${weekReset ? `, reset dans ${weekReset}` : ""}`} />
-          </span>}
-        </div>
-      )}
+    <div data-quota-provider={provider.id} title={title} className="flex min-w-0 flex-1 basis-[46%] items-center gap-2">
+      <Rings five={five} week={week} display={display} driver={provider.driver} />
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-[13px] font-medium leading-4 text-ink">{name}</span>
+        <span className={cn("truncate text-[11.5px] tabular-nums leading-4", level === "out" ? "text-danger" : "text-ink-secondary")}>
+          {Math.round(shownShare(main, display))} %{five === null ? " sem." : ""}{mainReset ? ` · reset ${mainReset}` : ""}
+        </span>
+      </span>
     </div>
   );
+}
+
+/** Only plans that are signed in, paid for and gave a reading: a free tier, a lost sign-in or no numbers stays off the card. */
+export function shownPlans(providers: PlanProvider[]): PlanProvider[] {
+  return providers.filter((provider) => provider.ok && !provider.error
+    && !/^free$/i.test((provider.plan ?? "").trim())
+    && (readable(provider.fiveHour) !== null || readable(provider.weekly) !== null));
 }
 
 /** Reads the plans in the background, again every two minutes and when the window comes back to the front. */
@@ -130,15 +141,15 @@ export function SidebarQuotaCard({ className }: { className?: string }) {
   const remote = typeof window !== "undefined" && window.duskDesktop?.remoteClient?.active === true;
   const report = usePlanReport(!remote);
   const display = useUsageDisplay();
-  const providers = (report?.providers ?? []).filter((provider) => provider.ok || provider.error).slice(0, 4);
+  const providers = shownPlans(report?.providers ?? []).slice(0, 4);
   if (!providers.length) return null;
   const now = Date.now();
   return (
     <button type="button" data-sidebar-quota=""
       onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "usage" })}
       title="Ouvrir l'utilisation"
-      className={cn("flex w-full flex-col gap-2 rounded-[12px] border border-ink/[0.08] bg-ink/[0.025] px-3 py-2.5 text-start transition-colors hover:bg-ink/[0.05]", className)}>
-      {providers.map((provider) => <ProviderLine key={provider.id} provider={provider} display={display} now={now} />)}
+      className={cn("flex w-full flex-wrap gap-x-3 gap-y-2 rounded-[14px] border border-ink/[0.08] bg-ink/[0.025] px-2.5 py-2 text-start transition-colors hover:bg-ink/[0.05]", className)}>
+      {providers.map((provider) => <ProviderTile key={provider.id} provider={provider} display={display} now={now} />)}
     </button>
   );
 }

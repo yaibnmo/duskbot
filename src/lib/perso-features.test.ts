@@ -38,3 +38,20 @@ describe("message previews", () => {
     expect(parsePr('{"number":1}')).toBeNull();
   });
 });
+
+describe("perso quota card", () => {
+  it("keeps only signed-in paid plans that gave a reading", async () => {
+    const { shownPlans } = await import("@/components/SidebarQuotaCard");
+    const w = (used: number | null) => ({ available: used !== null, usedPercent: used, resetsAt: null });
+    const row = (id: string, plan: string | null, ok: boolean, five: number | null, week: number | null) =>
+      ({ id, name: id, driver: id, plan, ok, error: ok ? null : "Sign in again", fiveHour: w(five), weekly: w(week) });
+    const kept = shownPlans([
+      row("claude", "Max 5x", true, null, 54),
+      row("codex", "free", true, null, null),
+      row("grok", null, false, null, null),
+      row("gemini", "Pro", true, 18, 41),
+      row("cursor", "Pro", true, null, null),
+    ]).map((p) => p.id);
+    expect(kept).toEqual(["claude", "gemini"]);
+  });
+});
