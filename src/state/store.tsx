@@ -545,6 +545,8 @@ export interface AppState {
   activeView: "chat" | "files" | "workflows";
   workflows: Workflow[];
   workflowRuns: WorkflowRun[];
+  selectedWorkflowId: string | null;
+  newWorkflowNonce: number;
   routines: Routine[];
   routineRuns: RoutineRun[];
   routinesLoadState: "loading" | "ready" | "error"; routineRunsSince: number | null;
@@ -639,6 +641,8 @@ export type Action =
   | { type: "openRoutine"; routineId: string; botId?: string; edit?: boolean }
   | { type: "showChat" }
   | { type: "showWorkflows" }
+  | { type: "selectWorkflow"; workflowId: string | null }
+  | { type: "newWorkflow" }
   | { type: "workflowsHydrated"; workflows: Workflow[]; runs: WorkflowRun[] }
   | { type: "workflowPatched"; workflow: Workflow }
   | { type: "workflowDeleted"; workflowId: string }
@@ -1040,8 +1044,25 @@ export function reducer(state: AppState, action: Action): AppState {
       return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
     case "showWorkflows":
       return state.activeView === "workflows" ? state : { ...state, activeView: "workflows" };
-    case "workflowsHydrated":
-      return { ...state, workflows: action.workflows, workflowRuns: action.runs };
+    case "selectWorkflow":
+      return {
+        ...state,
+        activeView: "workflows",
+        selectedWorkflowId: action.workflowId,
+      };
+    case "newWorkflow":
+      return {
+        ...state,
+        activeView: "workflows",
+        selectedWorkflowId: null,
+        newWorkflowNonce: state.newWorkflowNonce + 1,
+      };
+    case "workflowsHydrated": {
+      const keepSelected = state.selectedWorkflowId && action.workflows.some((w) => w.id === state.selectedWorkflowId)
+        ? state.selectedWorkflowId
+        : null;
+      return { ...state, workflows: action.workflows, workflowRuns: action.runs, selectedWorkflowId: keepSelected };
+    }
     case "workflowPatched": {
       const exists = state.workflows.some((w) => w.id === action.workflow.id);
       return {
@@ -1051,8 +1072,13 @@ export function reducer(state: AppState, action: Action): AppState {
           : [action.workflow, ...state.workflows],
       };
     }
-    case "workflowDeleted":
-      return { ...state, workflows: state.workflows.filter((w) => w.id !== action.workflowId) };
+    case "workflowDeleted": {
+      const remaining = state.workflows.filter((w) => w.id !== action.workflowId);
+      const nextSelected = state.selectedWorkflowId === action.workflowId
+        ? (remaining[0]?.id ?? null)
+        : state.selectedWorkflowId;
+      return { ...state, workflows: remaining, selectedWorkflowId: nextSelected };
+    }
     case "workflowRunPatched": {
       const exists = state.workflowRuns.some((r) => r.id === action.run.id);
       return {
@@ -1903,6 +1929,8 @@ export const initialState: AppState = {
   activeView: "chat",
   workflows: [],
   workflowRuns: [],
+  selectedWorkflowId: null,
+  newWorkflowNonce: 0,
   routines: [],
   routineRuns: [], routineRunsSince: null,
   routinesLoadState: "loading",

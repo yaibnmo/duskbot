@@ -70,14 +70,14 @@ function Arc({ radius, width, share, level }: { radius: number; width: number; s
 }
 
 /** Outer ring = the 5-hour window, inner ring = the week, the provider's mark in the middle (as on the mockup). */
-function Rings({ five, week, display, driver }: { five: number | null; week: number | null; display: UsageDisplay; driver: string }) {
+function Rings({ five, week, display, driver, compact = false }: { five: number | null; week: number | null; display: UsageDisplay; driver: string; compact?: boolean }) {
   return (
-    <span className="relative inline-flex size-9 shrink-0 items-center justify-center">
-      <svg viewBox="0 0 36 36" className="absolute inset-0 size-9" aria-hidden="true">
+    <span className={cn("relative inline-flex shrink-0 items-center justify-center", compact ? "size-8" : "size-9")}>
+      <svg viewBox="0 0 36 36" className={cn("absolute inset-0", compact ? "size-8" : "size-9")} aria-hidden="true">
         <Arc radius={16} width={3} share={five === null ? null : shownShare(five, display)} level={tone(five ?? 0)} />
         <Arc radius={11.5} width={2.5} share={week === null ? null : shownShare(week, display)} level={tone(week ?? 0)} />
       </svg>
-      <ProviderMark driverKind={DRIVER_MARK[driver] ?? driver} size={12} className="relative" />
+      <ProviderMark driverKind={DRIVER_MARK[driver] ?? driver} size={compact ? 11 : 12} className="relative" />
     </span>
   );
 }
@@ -150,6 +150,51 @@ export function SidebarQuotaCard({ className }: { className?: string }) {
       title="Ouvrir l'utilisation"
       className={cn("flex w-full flex-wrap gap-x-3 gap-y-2 rounded-[14px] border border-ink/[0.08] bg-ink/[0.025] px-2.5 py-2 text-start transition-colors hover:bg-ink/[0.05]", className)}>
       {providers.map((provider) => <ProviderTile key={provider.id} provider={provider} display={display} now={now} />)}
+    </button>
+  );
+}
+
+/** Compact quota rings for the collapsed sidebar rail: one ring icon per connected paid plan. */
+export function SidebarQuotaRail() {
+  const { dispatch } = useStore();
+  const remote = typeof window !== "undefined" && window.duskDesktop?.remoteClient?.active === true;
+  const report = usePlanReport(!remote);
+  const display = useUsageDisplay();
+  const providers = shownPlans(report?.providers ?? []).slice(0, 4);
+  if (!providers.length) return null;
+  const now = Date.now();
+  const verb = display === "left" ? "restant" : "utilisé";
+  const summary = providers.map((provider) => {
+    const five = readable(provider.fiveHour);
+    const week = readable(provider.weekly);
+    const fiveReset = resetIn(provider.fiveHour?.resetsAt ?? null, now);
+    const weekReset = resetIn(provider.weekly?.resetsAt ?? null, now);
+    const name = provider.plan ? `${provider.name} ${provider.plan}` : provider.name;
+    const parts = [
+      five !== null ? `5 h : ${Math.round(shownShare(five, display))} % ${verb}${fiveReset ? ` (reset ${fiveReset})` : ""}` : null,
+      week !== null ? `Sem. : ${Math.round(shownShare(week, display))} % ${verb}${weekReset ? ` (reset ${weekReset})` : ""}` : null,
+    ].filter(Boolean).join(" · ");
+    return `${name} : ${parts}`;
+  }).join("\n");
+  return (
+    <button
+      type="button"
+      data-sidebar-rail-quota=""
+      aria-label="Quotas d'utilisation"
+      title={summary}
+      onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "usage" })}
+      className="flex flex-col items-center gap-1 rounded-full border border-ink/[0.08] bg-ink/[0.025] p-1 transition-colors hover:bg-ink/[0.06]"
+    >
+      {providers.map((provider) => (
+        <Rings
+          key={provider.id}
+          five={readable(provider.fiveHour)}
+          week={readable(provider.weekly)}
+          display={display}
+          driver={provider.driver}
+          compact
+        />
+      ))}
     </button>
   );
 }

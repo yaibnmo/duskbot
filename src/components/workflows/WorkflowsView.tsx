@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
-  GitBranch,
   LayoutGrid,
   ListChecks,
   Loader2,
@@ -176,11 +175,21 @@ export function WorkflowsView() {
   const visibleBots = useMemo(() => state.bots.filter((b) => !b.hidden), [state.bots]);
   const defaultBotId = visibleBots[0]?.id ?? "";
 
-  const [loading, setLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<DraftWorkflow>(() => emptyDraft(defaultBotId));
+  const [loading, setLoading] = useState(state.workflows.length === 0);
+  const [selectedId, setSelectedId] = useState<string | null>(state.selectedWorkflowId);
+  const [draft, setDraft] = useState<DraftWorkflow>(() => {
+    const initial = state.selectedWorkflowId
+      ? state.workflows.find((w) => w.id === state.selectedWorkflowId)
+      : state.workflows[0];
+    return initial ? toDraft(initial) : emptyDraft(defaultBotId);
+  });
   const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>("etape-1");
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(() => {
+    const initial = state.selectedWorkflowId
+      ? state.workflows.find((w) => w.id === state.selectedWorkflowId)
+      : state.workflows[0];
+    return initial?.steps[0]?.id ?? "etape-1";
+  });
   const [historyOpen, setHistoryOpen] = useState(false);
   const [inspectedRunId, setInspectedRunId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -209,13 +218,44 @@ export function WorkflowsView() {
   }, [loadWorkflows]);
 
   useEffect(() => {
-    if (!loading && selectedId === null && !dirty && state.workflows.length > 0 && draft.id === null) {
+    if (!loading && selectedId === null && state.selectedWorkflowId === null && !dirty && state.workflows.length > 0 && draft.id === null) {
       const first = state.workflows[0];
       setSelectedId(first.id);
       setDraft(toDraft(first));
       setSelectedNodeId(first.steps[0]?.id ?? TRIGGER_NODE_ID);
+      dispatch({ type: "selectWorkflow", workflowId: first.id });
     }
-  }, [loading, selectedId, dirty, state.workflows, draft.id]);
+  }, [loading, selectedId, state.selectedWorkflowId, dirty, state.workflows, draft.id, dispatch]);
+
+  useEffect(() => {
+    if (state.selectedWorkflowId && state.selectedWorkflowId !== selectedId) {
+      const target = state.workflows.find((w) => w.id === state.selectedWorkflowId);
+      if (target) {
+        setSelectedId(target.id);
+        setDraft(toDraft(target));
+        setSelectedNodeId(target.steps[0]?.id ?? TRIGGER_NODE_ID);
+        setInspectedRunId(null);
+        setDirty(false);
+        setConfirmDelete(false);
+        setError(null);
+        setNotice(null);
+      }
+    }
+  }, [state.selectedWorkflowId, selectedId, state.workflows]);
+
+  useEffect(() => {
+    if (state.newWorkflowNonce > 0) {
+      const fresh = emptyDraft(defaultBotId);
+      setSelectedId(null);
+      setDraft(fresh);
+      setSelectedNodeId(fresh.steps[0]?.id ?? TRIGGER_NODE_ID);
+      setInspectedRunId(null);
+      setDirty(true);
+      setConfirmDelete(false);
+      setError(null);
+      setNotice(null);
+    }
+  }, [state.newWorkflowNonce, defaultBotId]);
 
   useEffect(() => {
     if (draft.id === null && defaultBotId && draft.steps.length === 1 && getStepKind(draft.steps[0]) === "agent" && !draft.steps[0].botId) {
@@ -306,6 +346,7 @@ export function WorkflowsView() {
           body: JSON.stringify(payload),
         });
         dispatch({ type: "workflowPatched", workflow: res.workflow });
+        dispatch({ type: "selectWorkflow", workflowId: res.workflow.id });
         setSelectedId(res.workflow.id);
         setDraft(toDraft(res.workflow));
         setDirty(false);
@@ -328,6 +369,7 @@ export function WorkflowsView() {
       const remaining = state.workflows.filter((w) => w.id !== draft.id);
       if (remaining.length > 0) {
         selectWorkflow(remaining[0]);
+        dispatch({ type: "selectWorkflow", workflowId: remaining[0].id });
       } else {
         startNewWorkflow();
         setDirty(false);
@@ -370,21 +412,6 @@ export function WorkflowsView() {
       dispatch({ type: "workflowRunPatched", run: res.run });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible d'annuler l'exécution.");
-    }
-  };
-
-  const handleToggleEnabledQuick = async (w: Workflow) => {
-    try {
-      const res = await api<{ workflow: Workflow }>(`/api/workflows/${w.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ enabled: !w.enabled }),
-      });
-      dispatch({ type: "workflowPatched", workflow: res.workflow });
-      if (draft.id === w.id && !dirty) {
-        setDraft(toDraft(res.workflow));
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible de modifier l'état.");
     }
   };
 
@@ -600,96 +627,7 @@ export function WorkflowsView() {
 
   return (
     <div data-workflows-view className="flex min-h-0 min-w-0 flex-1 bg-app text-ink">
-      {/* Left column: workflow list */}
-      <aside className="flex w-[248px] shrink-0 flex-col border-r border-edge bg-app">
-        <div className="flex items-center justify-between gap-2 border-b border-edge px-3.5 py-3">
-          <div className="flex items-center gap-2">
-            <GitBranch size={15} className="text-ink-secondary" />
-            <h1 className="text-[13.5px] font-semibold text-ink">Workflows</h1>
-          </div>
-          <button
-            type="button"
-            onClick={startNewWorkflow}
-            className="inline-flex h-7 items-center gap-1 rounded-md bg-ink/[0.08] px-2 text-[12px] font-medium text-ink transition-colors hover:bg-ink/[0.14]"
-          >
-            <Plus size={13} />
-            Nouveau
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-2">
-          {loading ? (
-            <div className="flex items-center justify-center py-10 text-[13px] text-ink-secondary">
-              <Loader2 size={15} className="mr-2 animate-spin" />
-              Chargement…
-            </div>
-          ) : state.workflows.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-edge p-4 text-center">
-              <p className="text-[13px] font-medium text-ink">Aucun workflow</p>
-              <p className="mt-1 text-[12px] text-ink-secondary">
-                Assemble des blocs visuellement et relie tes bots.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-1">
-              {state.workflows.map((w) => {
-                const active = selectedId === w.id;
-                const isRunning = state.workflowRuns.some((r) => r.workflowId === w.id && r.status === "running");
-                return (
-                  <div
-                    key={w.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => selectWorkflow(w)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        selectWorkflow(w);
-                      }
-                    }}
-                    className={cn(
-                      "group flex cursor-pointer flex-col gap-1 rounded-lg px-2.5 py-2 transition-colors",
-                      active ? "bg-ink/[0.09] text-ink" : "hover:bg-ink/[0.05] text-ink",
-                    )}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "size-2 shrink-0 rounded-full",
-                          isRunning ? "animate-pulse bg-accent" : w.enabled ? "bg-emerald-500" : "bg-ink-secondary/40",
-                        )}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{w.name}</span>
-                      <button
-                        type="button"
-                        title={w.enabled ? "Mettre en pause" : "Activer"}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleToggleEnabledQuick(w);
-                        }}
-                        className={cn(
-                          "rounded px-1.5 py-0.5 text-[10px] font-medium transition-opacity",
-                          w.enabled
-                            ? "bg-emerald-500/15 text-emerald-500 opacity-80 group-hover:opacity-100"
-                            : "bg-ink/[0.08] text-ink-secondary",
-                        )}
-                      >
-                        {w.enabled ? "Actif" : "Pause"}
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-ink-secondary">
-                      <span className="truncate">{formatTriggerLabel(w.trigger)}</span>
-                      <span className="shrink-0 tabular-nums">{w.steps.length} bloc{w.steps.length > 1 ? "s" : ""}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </aside>
-
-      {/* Main Workspace */}
+      {/* Main Workspace (single left sidebar lives in Sidebar.tsx) */}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Top Header Bar */}
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bg-app px-4 py-2.5">

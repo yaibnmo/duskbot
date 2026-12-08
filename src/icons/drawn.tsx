@@ -124,3 +124,7 @@ export const FolderMinus = draw(
 export const Atom = draw(
   <><ellipse cx={8} cy={8} rx={6.5} ry={2.5} /><ellipse cx={8} cy={8} rx={6.5} ry={2.5} transform="rotate(60 8 8)" /><ellipse cx={8} cy={8} rx={6.5} ry={2.5} transform="rotate(-60 8 8)" /><circle cx={8} cy={8} r={1} {...ink} /></>,
 );
+
+const panelBox = <><rect x={1.75} y={2.25} width={12.5} height={11.5} rx={2.25} /><path d="M5.75 2.25v11.5" /></>;
+export const PanelLeftClose = draw(<>{panelBox}<path d="M10.75 6.25 9 8l1.75 1.75" /></>);
+export const PanelLeftOpen = draw(<>{panelBox}<path d="M9.25 6.25 11 8l-1.75 1.75" /></>);

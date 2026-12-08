@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarPlaceStatus, useSimplePlace } from "./SidebarFooter";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
+import { SidebarQuotaRail } from "./SidebarQuotaCard";
 import { RailSpot } from "./SidebarSpot";
+import { SidebarWorkflowsRailButton } from "./SidebarWorkflowsDrawer";
 
 export function SidebarRailSeparator() {
   return <div aria-hidden="true" data-sidebar-rail-separator="" className="mx-auto my-1.5 h-px w-8 shrink-0 bg-hairline/70" />;
@@ -19,6 +21,8 @@ export function SimpleRailFooter({ owner = null, archived, plus }: {
   return (
     <div data-sidebar-rail-footer="" className="relative flex flex-col items-center gap-2 px-2 pb-4 pt-2">
       <RailSpot />
+      <SidebarWorkflowsRailButton />
+      <SidebarQuotaRail />
       {plus}
       <SidebarConnectApps circle />
       <SidebarProfileMenu iconOnly rail simple={account} />

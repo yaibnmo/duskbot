@@ -3,7 +3,7 @@ import { StartFreshHost } from "./bot-panel/StartFresh";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from "react";
 import { motion, type MotionStyle, AnimatePresence } from "motion/react";
 import { createPortal } from "react-dom";
-import { Bot as BotIcon, Check, ClipboardCopy, Crown, FolderPlus, Library, Loader2, MoreHorizontal, Pencil, Phone, Pin, Plus, TextQuote, Trash2, Users, X } from "../icons";
+import { Bot as BotIcon, Check, ClipboardCopy, Crown, FolderPlus, Library, Loader2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Phone, Pin, Plus, TextQuote, Trash2, Users, X } from "../icons";
 import { api, backgroundSyncing, useStore, formatTime, visibleMessages, openBot, openThread, type Action, type AppState, type Bot, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { SidebarWorkingStep, SidebarWorkingWord, useWorkingLabel } from "./SidebarWorkingStep";
 import { awayFromMainThread, openBotRow } from "@/state/thread-navigation";
@@ -64,6 +64,7 @@ import { onOpenTemplates } from "./SidebarTemplates";
 import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON, SIMPLE_ROW_FOCUS, SIMPLE_TOP_BUTTON, SidebarSearchPill, SidebarSearchToggle } from "./SidebarSimpleTop";
 import { isSidebarToggle } from "@/lib/keyboard-shortcuts";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
+import { SidebarWorkflowsDrawer } from "./SidebarWorkflowsDrawer";
 import { SidebarArchivedSection } from "./SidebarArchived";
 import { useBotUnread } from "./unread-notice";
 import { sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
@@ -1128,8 +1129,36 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
           // beside the page or not.
           <div aria-hidden="true" data-traffic-light-space className={density === "icons" ? "h-5 w-full" : "w-[72px] shrink-0 md:w-[calc(72px_-_var(--rail-beside,0px))]"} />
         ) : null}
-        {density !== "icons" && <div data-sidebar-top-slot className="flex min-w-0 flex-1 items-center justify-end pe-1.5">
-          {backgroundSyncing(state) && <Loader2 size={12} data-sidebar-syncing className="shrink-0 animate-spin text-ink-tertiary motion-reduce:animate-none" aria-label={t("sidebar.syncing")} />}
+        {density === "icons" && !collapseToIcons && !phone && (
+          <button
+            type="button"
+            data-sidebar-collapse-toggle=""
+            onClick={toggleCollapsed}
+            aria-label="Déplier la barre latérale"
+            title="Déplier la barre latérale"
+            style={windowNoDragStyle}
+            className="mt-1.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
+          >
+            <PanelLeftOpen size={16} />
+          </button>
+        )}
+        {density !== "icons" && <div data-sidebar-top-slot className="flex min-w-0 flex-1 items-center justify-between pe-1.5">
+          {!collapseToIcons && !phone && (
+            <button
+              type="button"
+              data-sidebar-collapse-toggle=""
+              onClick={toggleCollapsed}
+              aria-label="Rétracter la barre latérale"
+              title="Rétracter la barre latérale"
+              style={windowNoDragStyle}
+              className="pointer-events-auto flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
+            >
+              <PanelLeftClose size={16} />
+            </button>
+          )}
+          <span className="ms-auto flex items-center">
+            {backgroundSyncing(state) && <Loader2 size={12} data-sidebar-syncing className="shrink-0 animate-spin text-ink-tertiary motion-reduce:animate-none" aria-label={t("sidebar.syncing")} />}
+          </span>
         </div>}
         {!rail && <div
           data-sidebar-top-buttons
@@ -1300,6 +1329,8 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {sections.announcement}
       </p>
+
+      {!rail && !phone && <SidebarWorkflowsDrawer />}
 
       <GlassBar edge="bottom">
       {liveCallEnabled() && <LiveCallPill

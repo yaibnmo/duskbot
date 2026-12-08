@@ -1,10 +1,9 @@
-import { GitBranch } from "@/icons";
 import { cn } from "@/lib/cn";
 import { setSidebarFilter, type SidebarFilter } from "@/lib/perso-look";
 import { useStore } from "@/state/store";
 import { Icon } from "./Icon";
 
-/** OpenBot's "All / Unread" switch over the bot list, plus the Workflows tab and a button that names a new, empty section. */
+/** OpenBot's "All / Unread" switch over the bot list, plus a button that names a new, empty section. */
 export function SidebarFilterTabs({ filter, unread, onNewSection }: {
   filter: SidebarFilter;
   unread: number;
@@ -12,7 +11,6 @@ export function SidebarFilterTabs({ filter, unread, onNewSection }: {
 }) {
   const { state, dispatch } = useStore();
   const workflowsOpen = state.activeView === "workflows";
-  const runningWorkflows = state.workflowRuns.some((r) => r.status === "running");
 
   const tab = (value: SidebarFilter, label: string, count?: number) => {
     const selected = !workflowsOpen && filter === value;
@@ -45,21 +43,6 @@ export function SidebarFilterTabs({ filter, unread, onNewSection }: {
       <div role="tablist" aria-label="Filtrer les bots" className="flex items-center gap-1">
         {tab("all", "Tout")}
         {tab("unread", "Non lu", unread)}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={workflowsOpen}
-          data-sidebar-workflows-tab
-          onClick={() => dispatch({ type: workflowsOpen ? "showChat" : "showWorkflows" })}
-          className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium leading-none transition-colors duration-150",
-            workflowsOpen ? "bg-ink/[0.09] text-ink" : "text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
-          )}
-        >
-          <GitBranch size={13} />
-          Workflows
-          {runningWorkflows && <span className="size-1.5 rounded-full bg-accent animate-pulse" />}
-        </button>
       </div>
       {onNewSection && (
         <button
