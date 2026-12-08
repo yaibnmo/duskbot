@@ -34,7 +34,8 @@ describe("filePreviewKind", () => {
   it("previews a CSV or TSV on tap like a PDF, page or Markdown file beside it, with Save on its small button, so one list of files never answers a tap two ways", () => {
     expect(filePreviewKind("numbers.csv")).toBe(filePreviewKind("report.pdf") ? "table" : null);
   });
-  it.each(["photo.png", "notes.md.zip", "md", "archive.tar"])("saves %s at once", (name) => expect(filePreviewKind(name)).toBeNull());
+  // perso: a photo now opens in the side viewer, so it is no longer saved at once
+  it.each(["notes.md.zip", "md", "archive.tar"])("saves %s at once", (name) => expect(filePreviewKind(name)).toBeNull());
 });
 
 describe("a Markdown or text file's preview", () => {

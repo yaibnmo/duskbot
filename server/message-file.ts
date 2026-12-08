@@ -19,6 +19,8 @@ export interface OpenedMessageFile {
   bytes: number;
   name: string;
   mime: string;
+  /** perso: the canonical path on this computer, for the side viewer's Open and Show in Finder. */
+  path?: string;
 }
 
 export function messageFileRoots(options: {
@@ -324,6 +326,9 @@ export function mimeFor(path: string): string {
     case ".jpeg": return "image/jpeg";
     case ".gif": return "image/gif";
     case ".webp": return "image/webp";
+    case ".bmp": return "image/bmp";
+    case ".avif": return "image/avif";
+    case ".ico": return "image/x-icon";
     case ".mp4": return "video/mp4";
     case ".m4v": return "video/x-m4v";
     case ".webm": return "video/webm";
@@ -405,6 +410,7 @@ export async function openMessageFile(href: string, roots: readonly string[]): P
         bytes: opened.size,
         name: basename(canonicalAfter),
         mime: mimeFor(canonicalAfter),
+        path: canonicalAfter,
       };
     } catch (error) {
       await handle?.close().catch(() => undefined);

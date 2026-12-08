@@ -331,6 +331,11 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           return json(res, 200, listing);
         }
       }
+      // perso: the side viewer asks where the file is on this computer, for Open and Show in Finder; nothing is streamed
+      if (method === "POST" && body?.locate === true) {
+        await file.handle.close();
+        return json(res, 200, { path: file.path ?? null, name: file.name, mime: file.mime, bytes: file.bytes });
+      }
       if ((streamsMessageImage || botAttachment?.kind === "image") && !file.mime.startsWith("image/")) {
         await file.handle.close();
         return json(res, 415, { error: "only images can be previewed here" });

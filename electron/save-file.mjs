@@ -132,6 +132,35 @@ export async function revealInFolder(rawPath, { reveal, fsp = fs.promises, pathA
   return "shown";
 }
 
+/** perso: the side viewer's "Open in the default app". Only kinds of file it can preview, never anything that runs
+ * (apps, scripts, installers), and only a regular local file. */
+export const OPENABLE_EXTENSIONS = new Set([
+  "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "ico", "heic",
+  "pdf", "mp4", "m4v", "webm", "mov", "mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac",
+  "txt", "log", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "toml", "xml", "html", "htm",
+  "docx", "doc", "xlsx", "xls", "pptx", "ppt", "odt", "ods", "odp", "rtf", "pages", "numbers", "key",
+  "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "rb", "go", "rs", "java", "kt", "swift", "c", "h", "cpp", "hpp", "cs",
+  "php", "lua", "sql", "css", "scss", "less", "dart", "r", "graphql", "proto", "diff", "patch", "ini", "conf", "env",
+]);
+
+export async function openFileInDefaultApp(rawPath, { open, fsp = fs.promises, pathApi = path }) {
+  const local = (value) => !/^[\\/]{2}/.test(value) && pathApi.isAbsolute(value);
+  if (typeof rawPath !== "string" || rawPath.includes("\0") || /^[a-z][a-z\d+.-]+:/i.test(rawPath) || !local(rawPath)) return "invalid";
+  const target = pathApi.normalize(rawPath);
+  if (!local(target)) return "invalid";
+  const ext = pathApi.extname(target).slice(1).toLowerCase();
+  if (!OPENABLE_EXTENSIONS.has(ext)) return "refused";
+  let stats;
+  try {
+    stats = await fsp.stat(target);
+  } catch {
+    return "missing";
+  }
+  if (!stats.isFile()) return "invalid";
+  const failure = await open(target);
+  return failure ? "failed" : "opened";
+}
+
 /** This app's own logs folder in Explorer or Finder, made first if nothing has been logged yet. The folder is main's
  * own (app.getPath("logs")), never one a page names; `open` is shell.openPath, which answers "" or why it failed. */
 export async function openLogsFolder(folder, { open, fsp = fs.promises }) {

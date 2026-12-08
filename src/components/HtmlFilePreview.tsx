@@ -8,6 +8,7 @@ import { tableDelimiter } from "@/lib/table-data";
 import { readDocx, type DocxBlock } from "@/lib/docx-text";
 import { t } from "@/lib/i18n";
 import { friendlyError } from "@/lib/plain-error";
+import { openSideFile, useSideFileHosted } from "@/lib/side-file";
 
 export const HTML_PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -18,7 +19,13 @@ export function isHtmlFile(name: string): boolean {
   return /\.html?$/i.test(name);
 }
 
-export type FilePreviewKind = "html" | "markdown" | "text" | "pdf" | "table" | "docx";
+export type FilePreviewKind = "html" | "markdown" | "text" | "code" | "pdf" | "table" | "docx" | "xlsx" | "image" | "video" | "audio";
+
+/** perso: kinds the side viewer adds (media, code, spreadsheets); the dialog only knows the original ones. */
+export const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i;
+export const VIDEO_FILE = /\.(mp4|m4v|webm|mov)$/i;
+export const AUDIO_FILE = /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
+export const CODE_FILE = /\.(js|jsx|mjs|cjs|ts|tsx|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cc|cs|php|lua|sql|sh|bash|zsh|fish|ps1|css|scss|sass|less|dart|r|graphql|gql|proto|diff|patch|xml|toml|ini|conf|dockerfile|makefile|vue|svelte)$/i;
 
 /** A file a bot sends that opens in a preview first, where it can still be saved; any other file saves at once. */
 export function filePreviewKind(name: string): FilePreviewKind | null {
@@ -28,6 +35,11 @@ export function filePreviewKind(name: string): FilePreviewKind | null {
   if (/\.pdf$/i.test(name)) return "pdf";
   if (/\.docx$/i.test(name)) return "docx";
   if (tableDelimiter(name)) return "table";
+  if (/\.xlsx$/i.test(name)) return "xlsx";
+  if (IMAGE_FILE.test(name)) return "image";
+  if (VIDEO_FILE.test(name)) return "video";
+  if (AUDIO_FILE.test(name)) return "audio";
+  if (CODE_FILE.test(name)) return "code";
   return null;
 }
 
@@ -45,20 +57,25 @@ export function htmlBrowserBridge(): ((source: string, name: string) => Promise<
   return duskDesktop?.remoteClient?.active ? undefined : duskDesktop?.openHtmlInBrowser;
 }
 
+const DIALOG_KINDS = new Set<FilePreviewKind>(["html", "markdown", "text", "pdf", "table", "docx"]);
+
 /** The preview dialog for a page, Markdown or plain text file in a message, opened by the eye button or by the file's name. */
 export function useFilePreview(path: string, name: string, message?: MessageAttachmentContext) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const kind = message === undefined ? null : filePreviewKind(name) ?? filePreviewKind(path);
   const key = message ? `${message.threadId}:${message.messageId}:${path}` : path;
+  const hosted = useSideFileHosted();
   return {
-    opens: kind !== null,
+    opens: kind !== null && (hosted || DIALOG_KINDS.has(kind)),
     label: t(kind === "html" ? "html.preview" : kind === "table" ? "table.preview" : "filePreview.open", { name }),
     show: (event: { currentTarget: HTMLElement }) => {
+      // perso: in the app window a file opens in the right-hand side viewer, beside the chat
+      if (kind && message && hosted) return openSideFile({ path, name, message });
       opener.current = event.currentTarget;
       setOpen(true);
     },
-    dialog: kind && open && message
+    dialog: kind && open && message && DIALOG_KINDS.has(kind)
       ? <TableDialog title={name} closeLabel={t(kind === "table" ? "table.close" : "filePreview.close")} returnFocus={opener.current} onClose={() => setOpen(false)}>
         {kind === "html"
           ? <HtmlFileContent key={key} path={path} name={name} message={message} />
@@ -113,7 +130,7 @@ export function OpenInBrowserButton({ source, name, onError }: { source: string;
   }}><ExternalLink size={14} /></button>;
 }
 
-function useFileText(path: string, message: MessageAttachmentContext) {
+export function useFileText(path: string, message: MessageAttachmentContext) {
   const [attempt, setAttempt] = useState(0);
   const [source, setSource] = useState<string | null>(null);
   const [error, setError] = useState<PreviewError | null>(null);
@@ -135,20 +152,20 @@ function useFileText(path: string, message: MessageAttachmentContext) {
   return { source, error, reload: () => setAttempt(attempt + 1) };
 }
 
-type PreviewError = "size" | "load" | "gone";
+export type PreviewError = "size" | "load" | "gone";
 
-function PreviewTrouble({ error, page, reload }: { error: PreviewError; page: boolean; reload: () => void }) {
+export function PreviewTrouble({ error, page, reload }: { error: PreviewError; page: boolean; reload: () => void }) {
   const line = error === "gone" ? "attach.gone" : page ? (error === "size" ? "html.tooLarge" : "html.loadFailed") : error === "size" ? "filePreview.tooLarge" : "filePreview.loadFailed";
   return <div className="p-8 text-center text-sm"><p role="alert" className="mb-3 text-ink-secondary">{t(line)}</p>{error !== "gone" && <button type="button" className="rounded-lg border border-transparent px-3 py-2 hover:bg-raised" onClick={reload}>{t("chat.retry")}</button>}</div>;
 }
 
-function PreviewLoading({ page }: { page: boolean }) {
+export function PreviewLoading({ page }: { page: boolean }) {
   return <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t(page ? "html.loading" : "filePreview.loading")}</div>;
 }
 
 const SOURCE_CLASS = "max-h-[72dvh] overflow-auto rounded-lg border border-transparent bg-inset p-3 text-[12px] leading-5 whitespace-pre-wrap break-words text-ink";
 
-function HtmlFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
+export function HtmlFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
   const { source, error, reload } = useFileText(path, message);
   const [showSource, setShowSource] = useState(false);
   const [openFailed, setOpenFailed] = useState("");
@@ -200,7 +217,7 @@ export function HtmlPreviewFrame({ source, name }: { source: string; name: strin
 }
 
 /** A Word file read in place: headings, paragraphs, lists and tables, with the save key beside it. */
-function DocxFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
+export function DocxFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
   const [attempt, setAttempt] = useState(0);
   const [blocks, setBlocks] = useState<DocxBlock[] | null>(null);
   const [error, setError] = useState<PreviewError | null>(null);

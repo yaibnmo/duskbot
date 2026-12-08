@@ -356,3 +356,21 @@ describe("openHtmlCopy (#4406)", () => {
     assert.match(main, /ipcMain\.handle\("desktop:open-html", localOnly\("desktop:open-html", \(_event, source, name\) =>\s*openHtmlCopy\(source, name, \{ dir: path\.join\(app\.getPath\("userData"\), "open-html"\)/);
   });
 });
+
+// perso: the side viewer's "Open in the default app"
+it("openFileInDefaultApp opens only a previewable local file, never something that runs", async () => {
+  const { openFileInDefaultApp } = await import("./save-file.mjs");
+  const opened = [];
+  const fsp = { stat: async (p) => { if (p.includes("gone")) throw new Error("ENOENT"); return { isFile: () => !p.endsWith("folder.png") }; } };
+  const open = async (p) => { opened.push(p); return ""; };
+  assert.equal(await openFileInDefaultApp("/Users/me/clip.mp4", { open, fsp }), "opened");
+  assert.equal(await openFileInDefaultApp("/Users/me/Tool.app", { open, fsp }), "refused");
+  assert.equal(await openFileInDefaultApp("/Users/me/run.command", { open, fsp }), "refused");
+  assert.equal(await openFileInDefaultApp("relative/clip.mp4", { open, fsp }), "invalid");
+  assert.equal(await openFileInDefaultApp("file:///Users/me/clip.mp4", { open, fsp }), "invalid");
+  assert.equal(await openFileInDefaultApp("//server/share/clip.mp4", { open, fsp }), "invalid");
+  assert.equal(await openFileInDefaultApp("/Users/me/gone.pdf", { open, fsp }), "missing");
+  assert.equal(await openFileInDefaultApp("/Users/me/folder.png", { open, fsp }), "invalid");
+  assert.equal(await openFileInDefaultApp("/Users/me/x.pdf", { open: async () => "no app", fsp }), "failed");
+  assert.deepEqual(opened, ["/Users/me/clip.mp4"]);
+});
