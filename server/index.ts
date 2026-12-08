@@ -453,6 +453,7 @@ import * as vps from "./vps-computer.ts";
 import { BoxDiskNotes, clearBoxScratch } from "./box-scratch.ts";
 import { vpsConfigForBot, vpsSshAliasForBot } from "./vps-hosts.ts";
 import { withHeldTurn } from "./routine-due.ts"; import { ROUTINE_RESTARTED, RoutineManager, WAKE_HORIZON_MS, type RoutineRun, type RoutineRunOn, type RoutineRunTrigger } from "./routines.ts"; import { routineRunsFor } from "./routine-run-window.ts"; import { runNowOnce } from "./routine-run-now.ts"; import { batchSaves, flushDeferredSaves } from "./save-batch.ts";
+import { WorkflowManager } from "./workflows.ts"; import { createWorkflowRoutes } from "./routes/workflows.ts";
 import { BROWSER_UPLOAD_TOOL, browserRuntimeEnv } from "./browser-runtime.ts"; import { BATCH_TOOL } from "./browser/tools.ts";
 import { BrowserUploadRefusal, uploadableFiles } from "./browser-upload.ts";
 import { listSignedInSites, signOutOfSites } from "./browser-sites.ts";
@@ -5891,6 +5892,8 @@ function isUnattended(botId?: string | null, threadId?: string): boolean {
 
 const reviewAnswerThreads = new Set<string>();
 let routines: RoutineManager | null = null;
+let workflows: WorkflowManager | null = null;
+const workflowRoutes = createWorkflowRoutes(() => workflows);
 const automationReports = createAutomationReports({ store, routines: () => routines, busy: threadBusy, wrote: markTaskContextExternallyUpdated, mainThread: botMainThread, apartMayReport: (threadId) => !CLOUD_HOME || !(outsideLineage.outsideDrivenThread(threadId) || outsideLineage.cloudGuestDriven(threadId)), brief: (run, turnId) => proactive.runSettled(run, turnId), threadLanguage,
   notify: (kind, bot, threadId, detail) => notify(buildNotification(kind, bot, threadId, detail, { avatarUrl: bot.avatarUrl }), { routine: true }) });
 const proactive = createProactive({ store, cfg, composio, registry, dataDir: DATA_DIR, ideas: (botId) => memoryUpkeep.ideas(botId), team: Boolean(CLOUD_TEAM), frozen: moveFreeze.frozen, routines: () => routines, mainThread: botMainThread, threadBusy, notify, helpers: { decider, extractor }, cloud: Boolean(CLOUD_HOME || CLOUD_TEAM),
@@ -7177,6 +7180,7 @@ bus.subscribe((event: RuntimeEvent) => {
     broadcast({ kind: "runtime", event: shownEvent.type === "request.opened" ? { ...shownEvent, command: undefined, commandLine: undefined, reads: undefined } : shownEvent });
   }
   const routineRun = privateImageEvent ? null : (routines?.handleRuntimeEvent(event) ?? null);
+  if (!privateImageEvent) workflows?.handleRuntimeEvent(event);
   limitClock.noteRuntimeEvent(runningTurnEngines.get(event.threadId)?.instanceId, event);
   const ownerBot = store.botByThread(event.threadId); // A quick route's model is the one this turn ran on, so its holds and its working turns are that model's.
   const bot = ownerBot ? botForThread(ownerBot.id, event.threadId) ?? undefined : undefined; if (bot) limitTakeover.noteRuntimeEvent(bot.id, { ...bot.modelSelection, model: quickFallback.routedModel(event.threadId) ?? bot.modelSelection.model }, event);
@@ -9999,6 +10003,24 @@ const runHealth = startRunHealth({ dataDir: DATA_DIR, turns: () => liveTurnByThr
     const detail = `${redactSecretsInText(run.routineName)}: ${alert?.detail ?? `target busy${minutes != null ? ` for ${minutes} minutes` : ""}`}`;
     notify(buildNotification("routine-deferred", routineSourceOwner(run)?.bot ?? bot, routineSourceThread(run) ?? bot.threadId, detail));
   },
+});
+workflows = new WorkflowManager({
+  dataDir: DATA_DIR,
+  bot: (botId) => {
+    const b = store.bot(botId);
+    return b ? { id: b.id, name: b.name, hidden: b.hidden } : undefined;
+  },
+  createTask: (botId, title) => store.createTask(botId, title, false, undefined, undefined, undefined, undefined, undefined, false, true),
+  startTurn: async (botId, threadId, prompt, onDispatchError) => {
+    if (!companyShutdown) {
+      await startTurn(botId, prompt, { threadId, runOn: "maus", automationSource: "manual", onDispatchError });
+    }
+  },
+  cancelTurn: async (botId, threadId, reason) => {
+    await interruptDirectThread(botId, threadId, reason);
+  },
+  hasPendingDelegations: runtimeWorkPending,
+  emit: (event) => broadcast(event),
 });
 phones.adoptRoutines(); routineHolds?.attach(routines); outsideLineage.settle(routines.listRuns(), automationDestinations.eventChat);
 // Settle Cloud ownership before anything is served and before any routine can run.
@@ -13710,7 +13732,7 @@ ROUTES.push(createBrowserViewerRoutes({ authorize: async () => null, relayed: (r
     return { closed: await closeBrowser(current.session, current.spec) };
   },
 }));
-const internalToolRoutes = createInternalToolRoutes({ engineLimits: { instances: () => registry.instances(), configs: () => instanceConfigs(cfg), status: (instanceId) => registry.knownSnapshot(instanceId), load: (accounts) => loadPlanUsage({ accounts }), audienceOf: (threadId) => teamHost.audienceOf(threadId), guestDriven: cloudGuestDriven, dataDir: DATA_DIR }, helpers: { decider, extractor }, notifications: { bot: (id) => store.bot(id), team: sharedMembership, broadcast }, xResearch: { credential: () => researchCredential(cfg.treg?.key), botEnabled: (botId) => store.bot(botId)?.xResearch !== false, router: xRouter, cloudHome: CLOUD_HOME !== null, researchOff: () => researchAvailability.refused() } }); const botReactions = createBotReactionRoutes(store); const purchaseRoutes = createPurchaseRoutes({ hold: outboundHold, bot: (id) => store.bot(id) ?? undefined, messagesFor: (threadId) => store.messagesFor(threadId) }); const waitRoutes = createWaitRoutes({ waits: botWaits }); ROUTES.push(createXConnectorRoutes({ credential: () => researchCredential(cfg.treg?.key), included: () => xCredential(), unavailable: () => xResearchStatus().unavailable === true }));
+const internalToolRoutes = createInternalToolRoutes({ engineLimits: { instances: () => registry.instances(), configs: () => instanceConfigs(cfg), status: (instanceId) => registry.knownSnapshot(instanceId), load: (accounts) => loadPlanUsage({ accounts }), audienceOf: (threadId) => teamHost.audienceOf(threadId), guestDriven: cloudGuestDriven, dataDir: DATA_DIR }, helpers: { decider, extractor }, notifications: { bot: (id) => store.bot(id), team: sharedMembership, broadcast }, xResearch: { credential: () => researchCredential(cfg.treg?.key), botEnabled: (botId) => store.bot(botId)?.xResearch !== false, router: xRouter, cloudHome: CLOUD_HOME !== null, researchOff: () => researchAvailability.refused() }, workflows: { getManager: () => workflows, resolveBotId: (botRef, fallbackBotId) => { const ref = botRef.trim(); if (!ref) return fallbackBotId; const byId = store.bot(ref); if (byId && !byId.hidden) return byId.id; const lower = ref.toLowerCase(); const byName = store.bots.filter((b) => !b.hidden && b.name.toLowerCase() === lower); return byName.length === 1 ? byName[0].id : null; } } }); const botReactions = createBotReactionRoutes(store); const purchaseRoutes = createPurchaseRoutes({ hold: outboundHold, bot: (id) => store.bot(id) ?? undefined, messagesFor: (threadId) => store.messagesFor(threadId) }); const waitRoutes = createWaitRoutes({ waits: botWaits }); ROUTES.push(createXConnectorRoutes({ credential: () => researchCredential(cfg.treg?.key), included: () => xCredential(), unavailable: () => xResearchStatus().unavailable === true }));
 
 // Live calls: the client holds the WebRTC audio; the key never leaves the harness, which creates the session.
 function liveBotFor(botId: string): LiveBot {
@@ -15986,6 +16008,11 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
       });
     }
 
+    if (path.startsWith("/api/workflows")) {
+      const handled = await workflowRoutes({ req, res, method, path, url, json, readBody });
+      if (handled !== PASS) return;
+    }
+
     if (path === "/api/routines" && method === "GET") {
       return json(res, 200, {
         routines: routines!.listRoutines().filter((routine) => routineVisible(routine, visible)),
@@ -16836,7 +16863,7 @@ const gracefulShutdown = createGracefulShutdown({
       for (const idle of localVmIdles.values()) idle.cancel();
       void vpsLifecycle.close().catch(() => {}); vps.closeAllVpsDesktopTunnels();
       watchdog.stop();
-      routines?.close(); void appTriggers.stop();
+      routines?.close(); workflows?.close(); void appTriggers.stop();
       botWaits.stop(); jobs.stop();
       memoryUpkeep.stop();
       importDistill.stop();

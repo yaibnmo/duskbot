@@ -25,6 +25,7 @@ import { parseComputerHelp } from "@/lib/computer-control";
 import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { GroupView } from "@/components/GroupView";
+import { WorkflowsView } from "@/components/workflows/WorkflowsView";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { useEdgeSwipeOpen } from "@/components/SidebarDrawer";
 import { usePhoneViewport } from "@/lib/phone-viewport";
@@ -368,6 +369,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <CloudEngineSignIn />
       ) : noEngines ? (
         <NoEngines />
+      ) : state.activeView === "workflows" ? (
+        <WorkflowsView />
       ) : group ? (
         <GroupView key={group.id} group={group} />
       ) : bot ? (

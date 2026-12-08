@@ -11,6 +11,7 @@ import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import { peerName } from "../peer-roster.ts";
 import { callCardTool, CARD_TOOL_NAMES } from "./agents-call-cards.ts";
 import { callTriggerTool, TRIGGER_TOOL_NAMES } from "./agents-call-triggers.ts";
+import { callWorkflowTool, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tools.ts";
 import { catalogProfileFromEnv, fullInputSchema } from "./agents-catalog.ts";
 import { harnessClientFromEnv } from "./agents-client.ts";
 import type { HarnessClient, Json } from "./agents-client.ts";
@@ -241,6 +242,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (MANAGE_TOOL_NAMES.has(name)) return callManageTool(name, args, context);
   if (name === MESSENGER_TOOL) return callMessengerTool(name, args, context);
   if (TRIGGER_TOOL_NAMES.has(name)) return callTriggerTool(name, args, context);
+  if (WORKFLOW_TOOL_NAMES.has(name)) return callWorkflowTool(name, args, context);
   if (WAIT_TOOL_NAMES.has(name)) return callWaitTool(name, args, context);
   if (name === JOB_TOOL) return callJobTool(args, context);
   if (name === USAGE_LIMITS_TOOL) return callUsageLimitsTool(context);

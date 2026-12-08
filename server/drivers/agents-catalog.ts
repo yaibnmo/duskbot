@@ -18,6 +18,7 @@ import { PURCHASE_TOOL_DEFINITIONS } from "./agents-purchase-tools.ts";
 import { DOCUMENT_TOOL_DEFINITIONS } from "./agents-document-tools.ts"; import { ARTIFACT_TOOL_DEFINITIONS, ARTIFACT_TOOL_NAMES, withArtifactPointers } from "./agents-artifact-tools.ts";
 import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts";
 import { JOB_TOOL, JOB_TOOL_DEFINITION } from "./agents-job-tools.ts";
+import { WORKFLOW_TOOL_DEFINITION } from "./agents-workflow-tools.ts";
 import { DUSK_TOOL_DEFINITIONS } from "./agents-dusk-tools.ts";
 import { PERSON_TOOL_DEFINITIONS } from "./agents-person-tools.ts";
 import { RESEARCH_TOOL_DEFINITIONS, RESEARCH_TOOL_NAMES, X_TOOL_NAMES } from "./agents-research-tools.ts";
@@ -722,6 +723,7 @@ const TOOL_DEFINITIONS = [
   },
   ...WAIT_TOOL_DEFINITIONS,
   JOB_TOOL_DEFINITION,
+  WORKFLOW_TOOL_DEFINITION,
   {
     name: "propose_profile",
     description:

@@ -5,10 +5,17 @@ import { createEngineLimitsRoutes, type EngineLimitsDeps } from "./engine-limits
 import { createHelperToolRoutes, type HelperToolContext, type HelperToolDeps } from "./helper-tools.ts";
 import { createDuskNotificationRoutes, type LiveNotificationsDeps } from "./dusk-notifications.ts";
 import { PASS } from "./table.ts";
+import { createInternalWorkflowRoutes, type InternalWorkflowDeps } from "./workflows.ts";
 import { createXResearchInternalRoutes, type XResearchDeps } from "./x-research.ts";
 
-export function createInternalToolRoutes(deps: { helpers: HelperToolDeps; xResearch: XResearchDeps; notifications: LiveNotificationsDeps; engineLimits: EngineLimitsDeps }) {
-  const routes = [createXResearchInternalRoutes(deps.xResearch), createHelperToolRoutes(deps.helpers), createDuskNotificationRoutes(deps.notifications), createEngineLimitsRoutes(deps.engineLimits)];
+export function createInternalToolRoutes(deps: { helpers: HelperToolDeps; xResearch: XResearchDeps; notifications: LiveNotificationsDeps; engineLimits: EngineLimitsDeps; workflows?: InternalWorkflowDeps }) {
+  const routes = [
+    createXResearchInternalRoutes(deps.xResearch),
+    createHelperToolRoutes(deps.helpers),
+    createDuskNotificationRoutes(deps.notifications),
+    createEngineLimitsRoutes(deps.engineLimits),
+    ...(deps.workflows ? [createInternalWorkflowRoutes(deps.workflows)] : []),
+  ];
   return async (ctx: HelperToolContext & { threadId: string }): Promise<typeof PASS | void> => {
     for (const route of routes) if (await route(ctx) !== PASS) return;
     return PASS;

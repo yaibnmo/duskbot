@@ -19,6 +19,7 @@ import { reorderStable } from "../../shared/bot-order";
 import { withOneChief } from "../../shared/bot-owner";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
 import type { NotificationLogEntry } from "../../shared/notification";
+import type { Workflow, WorkflowRun } from "../../shared/workflows";
 import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
 import { bumpThreadUpdatedAt, mergeTaskStamps, previewOtherThread, rewindThreadUpdatedAt } from "./thread-stamps";
 import { botOpensTo, openBot, openThread, visibleNotificationThread } from "./thread-navigation";
@@ -541,7 +542,9 @@ export interface AppState {
   liveCallVersion: number;
   liveCallLookupSeq: number;
   selectedId: string;
-  activeView: "chat" | "files";
+  activeView: "chat" | "files" | "workflows";
+  workflows: Workflow[];
+  workflowRuns: WorkflowRun[];
   routines: Routine[];
   routineRuns: RoutineRun[];
   routinesLoadState: "loading" | "ready" | "error"; routineRunsSince: number | null;
@@ -635,6 +638,11 @@ export type Action =
   | { type: "sectionDeleted"; section: string; sections: string[] }
   | { type: "openRoutine"; routineId: string; botId?: string; edit?: boolean }
   | { type: "showChat" }
+  | { type: "showWorkflows" }
+  | { type: "workflowsHydrated"; workflows: Workflow[]; runs: WorkflowRun[] }
+  | { type: "workflowPatched"; workflow: Workflow }
+  | { type: "workflowDeleted"; workflowId: string }
+  | { type: "workflowRunPatched"; run: WorkflowRun }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number }
   | { type: "routinesLoadFailed" } | { type: "routineRunsLoaded"; runs: RoutineRun[]; from?: number; to?: number }
   | { type: "routinePatched"; routine: Routine }
@@ -1030,6 +1038,31 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case "showChat":
       return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
+    case "showWorkflows":
+      return state.activeView === "workflows" ? state : { ...state, activeView: "workflows" };
+    case "workflowsHydrated":
+      return { ...state, workflows: action.workflows, workflowRuns: action.runs };
+    case "workflowPatched": {
+      const exists = state.workflows.some((w) => w.id === action.workflow.id);
+      return {
+        ...state,
+        workflows: exists
+          ? state.workflows.map((w) => (w.id === action.workflow.id ? action.workflow : w))
+          : [action.workflow, ...state.workflows],
+      };
+    }
+    case "workflowDeleted":
+      return { ...state, workflows: state.workflows.filter((w) => w.id !== action.workflowId) };
+    case "workflowRunPatched": {
+      const exists = state.workflowRuns.some((r) => r.id === action.run.id);
+      return {
+        ...state,
+        workflowRuns: (exists
+          ? state.workflowRuns.map((r) => (r.id === action.run.id ? action.run : r))
+          : [action.run, ...state.workflowRuns]
+        ).slice(0, 60),
+      };
+    }
     case "routinesHydrated":
       return { ...state, routines: action.routines, routineRuns: trimRoutineRuns(action.runs), routineRunsSince: action.since ?? null, routinesLoadState: "ready" };
     case "routinesLoadFailed":
@@ -1868,6 +1901,8 @@ export const initialState: AppState = {
   liveCallLookupSeq: 0,
   selectedId: "",
   activeView: "chat",
+  workflows: [],
+  workflowRuns: [],
   routines: [],
   routineRuns: [], routineRunsSince: null,
   routinesLoadState: "loading",
@@ -3263,6 +3298,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case "routine.run":
           noteRoutineRun(frame.run.id, frame.run.status);
           rawDispatch({ type: "routineRunPatched", run: frame.run });
+          break;
+        case "workflow":
+          rawDispatch({ type: "workflowPatched", workflow: frame.workflow });
+          break;
+        case "workflow.deleted":
+          rawDispatch({ type: "workflowDeleted", workflowId: frame.workflowId });
+          break;
+        case "workflow.run":
+          rawDispatch({ type: "workflowRunPatched", run: frame.run });
           break;
         case "webhook":
           rawDispatch({ type: "webhookPatched", webhook: frame.webhook });
