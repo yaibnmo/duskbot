@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  autoLayoutWorkflowSteps,
   evaluateStepCondition,
   nextWorkflowRunAt,
   orderWorkflowSteps,
   renderWorkflowStepPrompt,
+  wouldCreateCycle,
   type WorkflowStep,
 } from "../shared/workflows.ts";
 import { WorkflowError, WorkflowManager } from "./workflows.ts";
@@ -190,6 +192,62 @@ describe("WorkflowManager", () => {
     expect(failed.status).toBe("failed");
     expect(failed.steps[0].status).toBe("failed");
     expect(failed.steps[1].status).toBe("cancelled");
+    manager.close();
+  });
+
+  it("supports visual DAG blocks: condition branching (Oui/Non), transform, shell, delay cancellation, and cycle/layout helpers", async () => {
+    const dataDir = makeTempDir();
+    const bots = new Map([["bot-1", { id: "bot-1", name: "Bot 1" }]]);
+    const manager = new WorkflowManager({
+      dataDir,
+      tickMs: 0,
+      bot: (id) => bots.get(id),
+      createTask: () => ({ threadId: "t-unused" }),
+      startTurn: async () => {},
+    });
+
+    // Helper checks: cycle detection & auto-layout
+    const graphSteps: WorkflowStep[] = [
+      { id: "shell-1", name: "Check", kind: "shell", command: "echo 'ALERTE_PRIX'" },
+      { id: "cond-1", name: "Est-ce une alerte ?", kind: "condition", condition: { mode: "if_contains", value: "ALERTE" }, dependsOn: ["shell-1"] },
+      { id: "oui-branch", name: "Branche Oui", kind: "transform", prompt: "URGENT: {{prev}}", dependsOn: ["cond-1"], dependsOnBranches: { "cond-1": "true" } },
+      { id: "non-branch", name: "Branche Non", kind: "transform", prompt: "CALME: {{prev}}", dependsOn: ["cond-1"], dependsOnBranches: { "cond-1": "false" } },
+    ];
+    expect(wouldCreateCycle(graphSteps, "oui-branch", "shell-1")).toBe(true);
+    expect(wouldCreateCycle(graphSteps, "oui-branch", "non-branch")).toBe(false);
+    const layout = autoLayoutWorkflowSteps(graphSteps);
+    expect(layout.positions["shell-1"].x).toBeLessThan(layout.positions["cond-1"].x);
+    expect(layout.positions["cond-1"].x).toBeLessThan(layout.positions["oui-branch"].x);
+
+    const wf = manager.createWorkflow({
+      name: "Graphe Conditionnel",
+      triggerPosition: { x: 48, y: 200 },
+      steps: graphSteps,
+    });
+    expect(wf.triggerPosition).toEqual({ x: 48, y: 200 });
+
+    const run = manager.startRun(wf.id, { triggerSource: "manual" });
+    await new Promise((r) => setTimeout(r, 150));
+
+    const done = manager.getRun(run.id)!;
+    expect(done.status).toBe("completed");
+    expect(done.steps.map((s) => [s.stepId, s.status, s.branchResult])).toEqual([
+      ["shell-1", "completed", undefined],
+      ["cond-1", "completed", true],
+      ["oui-branch", "completed", undefined],
+      ["non-branch", "skipped", undefined],
+    ]);
+    expect(done.finalOutput).toContain("URGENT: ALERTE_PRIX");
+
+    // Test cancellable delay block
+    const delayWf = manager.createWorkflow({
+      name: "Pause test",
+      steps: [{ id: "pause-1", name: "Attente", kind: "delay", delaySeconds: 60 }],
+    });
+    const delayRun = manager.startRun(delayWf.id, { triggerSource: "manual" });
+    await new Promise((r) => setTimeout(r, 20));
+    const cancelled = await manager.cancelRun(delayRun.id);
+    expect(cancelled?.status).toBe("cancelled");
     manager.close();
   });
 });

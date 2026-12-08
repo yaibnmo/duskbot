@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -6,10 +7,13 @@ import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import {
   DEFAULT_STEP_TIMEOUT_MINUTES,
   evaluateStepCondition,
+  getStepKind,
+  interpolateWorkflowTemplate,
   MAX_WORKFLOW_BOT_DEPTH,
   MAX_WORKFLOW_OUTPUT_CHARS,
   MAX_WORKFLOW_RUNS,
   nextWorkflowRunAt,
+  normalizePosition,
   normalizeWorkflowSteps,
   normalizeWorkflowTrigger,
   orderWorkflowSteps,
@@ -77,6 +81,7 @@ interface ActiveStepExecution {
 }
 
 const BOT_TRIGGER_COOLDOWN_MS = 5_000;
+const MAX_SHELL_CAPTURE_BYTES = 128 * 1024;
 
 function cloneWorkflow(w: Workflow): Workflow {
   return structuredClone(w);
@@ -94,7 +99,9 @@ export class WorkflowManager {
   private runs: WorkflowRun[] = [];
   private activeByThread = new Map<string, ActiveStepExecution>();
   private activeByRun = new Map<string, ActiveStepExecution>();
+  private activeCancelByRun = new Map<string, () => void>();
   private lastBotTriggerAt = new Map<string, number>();
+  private stepPlans = new Map<string, WorkflowStep[]>();
   private tickTimer?: ReturnType<typeof setInterval>;
   private closing = false;
 
@@ -165,8 +172,16 @@ export class WorkflowManager {
     for (const active of this.activeByRun.values()) {
       if (active.timer) clearTimeout(active.timer);
     }
+    for (const cancel of this.activeCancelByRun.values()) {
+      try {
+        cancel();
+      } catch {
+        // ignore
+      }
+    }
     this.activeByRun.clear();
     this.activeByThread.clear();
+    this.activeCancelByRun.clear();
   }
 
   listWorkflows(): Workflow[] {
@@ -202,9 +217,10 @@ export class WorkflowManager {
 
   private validateStepsBots(steps: readonly WorkflowStep[]): void {
     for (const step of steps) {
-      const bot = this.options.bot(step.botId);
+      if (getStepKind(step) !== "agent") continue;
+      const bot = step.botId ? this.options.bot(step.botId) : undefined;
       if (!bot || bot.hidden) {
-        throw new WorkflowError(`Bot introuvable ou archivé pour l'étape « ${step.name} » (${step.botId}).`, 400);
+        throw new WorkflowError(`Bot introuvable ou archivé pour le bloc « ${step.name} » (${step.botId ?? ""}).`, 400);
       }
     }
   }
@@ -223,6 +239,7 @@ export class WorkflowManager {
       throw new WorkflowError(error instanceof Error ? error.message : String(error), 400);
     }
     this.validateStepsBots(steps);
+    const triggerPosition = normalizePosition(input.triggerPosition);
     const maxConcurrentRuns = input.maxConcurrentRuns != null && Number.isFinite(Number(input.maxConcurrentRuns))
       ? Math.max(1, Math.min(5, Math.floor(Number(input.maxConcurrentRuns))))
       : 1;
@@ -232,6 +249,7 @@ export class WorkflowManager {
       ...(typeof input.description === "string" && input.description.trim() ? { description: input.description.trim().slice(0, 500) } : {}),
       enabled,
       trigger,
+      ...(triggerPosition ? { triggerPosition } : {}),
       steps,
       maxConcurrentRuns,
       createdAt: now,
@@ -270,6 +288,11 @@ export class WorkflowManager {
     }
     existing.enabled = enabled;
     existing.trigger = trigger;
+    if (patch.triggerPosition !== undefined) {
+      const pos = normalizePosition(patch.triggerPosition);
+      if (pos) existing.triggerPosition = pos;
+      else delete existing.triggerPosition;
+    }
     existing.steps = steps;
     if (patch.maxConcurrentRuns !== undefined && Number.isFinite(Number(patch.maxConcurrentRuns))) {
       existing.maxConcurrentRuns = Math.max(1, Math.min(5, Math.floor(Number(patch.maxConcurrentRuns))));
@@ -284,7 +307,6 @@ export class WorkflowManager {
   deleteWorkflow(id: string): boolean {
     const idx = this.workflows.findIndex((w) => w.id === id);
     if (idx === -1) return false;
-    // Cancel any active run of this workflow
     for (const run of this.runs) {
       if (run.workflowId === id && (run.status === "running" || run.status === "queued")) {
         void this.cancelRun(run.id);
@@ -307,7 +329,7 @@ export class WorkflowManager {
   ): WorkflowRun {
     const workflow = this.workflows.find((w) => w.id === workflowId);
     if (!workflow) throw new WorkflowError("Workflow introuvable.", 404);
-    if (workflow.steps.length === 0) throw new WorkflowError("Ce workflow n'a aucune étape.");
+    if (workflow.steps.length === 0) throw new WorkflowError("Ce workflow n'a aucun bloc.");
 
     // Guardrail 1: Anti-loop / recursion depth when called from a bot inside an active workflow
     let depth = 0;
@@ -344,13 +366,16 @@ export class WorkflowManager {
     }
 
     const orderedSteps = orderWorkflowSteps(workflow.steps);
-    const stepRuns: WorkflowStepRun[] = orderedSteps.map((step) => ({
-      stepId: step.id,
-      stepName: step.name,
-      botId: step.botId,
-      botName: this.options.bot(step.botId)?.name,
-      status: "pending",
-    }));
+    const stepRuns: WorkflowStepRun[] = orderedSteps.map((step) => {
+      const kind = getStepKind(step);
+      return {
+        stepId: step.id,
+        stepName: step.name,
+        kind,
+        ...(step.botId ? { botId: step.botId, botName: this.options.bot(step.botId)?.name } : {}),
+        status: "pending",
+      };
+    });
 
     const run: WorkflowRun = {
       id: randomUUID(),
@@ -375,6 +400,7 @@ export class WorkflowManager {
     this.options.emit?.({ kind: "workflow", workflow: cloneWorkflow(workflow) });
     this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
 
+    this.stepPlans.set(run.id, orderedSteps);
     queueMicrotask(() => {
       void this.executeStep(run.id, orderedSteps, 0, depth, chainWorkflowIds);
     });
@@ -394,6 +420,16 @@ export class WorkflowManager {
       this.activeByThread.delete(active.threadId);
       await this.options.cancelTurn?.(active.botId, active.threadId, "Workflow annulé").catch(() => {});
     }
+    const cancelAsync = this.activeCancelByRun.get(runId);
+    if (cancelAsync) {
+      this.activeCancelByRun.delete(runId);
+      try {
+        cancelAsync();
+      } catch {
+        // ignore
+      }
+    }
+    this.stepPlans.delete(runId);
     run.status = "cancelled";
     run.error = "Annulé par l'utilisateur.";
     run.finishedAt = now;
@@ -406,6 +442,86 @@ export class WorkflowManager {
     this.save();
     this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
     return cloneRun(run);
+  }
+
+  private resolveUpstreamContext(
+    run: WorkflowRun,
+    orderedSteps: WorkflowStep[],
+    stepIndex: number,
+  ): {
+    reachable: boolean;
+    skipReason?: string;
+    primaryPrevRun?: WorkflowStepRun;
+    prevOutput: string;
+    stepOutputs: Record<string, string>;
+  } {
+    const step = orderedSteps[stepIndex];
+    const stepOutputs: Record<string, string> = {};
+    const stepRunById = new Map<string, WorkflowStepRun>();
+    let lastCompletedSequential = "";
+
+    for (let i = 0; i < stepIndex; i++) {
+      const prev = run.steps[i];
+      stepRunById.set(prev.stepId, prev);
+      if (prev.status === "completed" && prev.output) {
+        stepOutputs[prev.stepId] = prev.output;
+        lastCompletedSequential = prev.output;
+      }
+    }
+
+    const hasExplicitDeps = Boolean(step.dependsOn && step.dependsOn.length > 0);
+    if (!hasExplicitDeps) {
+      const workflowHasAnyDeps = orderedSteps.some((s) => s.dependsOn && s.dependsOn.length > 0);
+      if (workflowHasAnyDeps) {
+        // Root node attached to Trigger in a DAG workflow
+        return {
+          reachable: true,
+          primaryPrevRun: undefined,
+          prevOutput: run.input ?? "",
+          stepOutputs,
+        };
+      }
+      // Classic sequential workflow
+      const prevStepRun = stepIndex > 0 ? run.steps[stepIndex - 1] : undefined;
+      return {
+        reachable: true,
+        primaryPrevRun: prevStepRun,
+        prevOutput: lastCompletedSequential,
+        stepOutputs,
+      };
+    }
+
+    // DAG mode: verify at least one upstream dependency is active and matches any required condition branch
+    const activeParents: WorkflowStepRun[] = [];
+    for (const depId of step.dependsOn ?? []) {
+      const depRun = stepRunById.get(depId);
+      if (!depRun) continue;
+      if (depRun.status === "skipped" || depRun.status === "cancelled") continue;
+      const requiredBranch = step.dependsOnBranches?.[depId];
+      if (requiredBranch === "true" && depRun.branchResult !== true) continue;
+      if (requiredBranch === "false" && depRun.branchResult !== false) continue;
+      activeParents.push(depRun);
+    }
+
+    if (activeParents.length === 0) {
+      return {
+        reachable: false,
+        skipReason: "Ignoré : la branche amont n'a pas été empruntée.",
+        stepOutputs,
+        prevOutput: "",
+      };
+    }
+
+    const completedParentOutputs = activeParents
+      .filter((p) => p.status === "completed" && p.output)
+      .map((p) => p.output!);
+    const prevOutput = completedParentOutputs.join("\n\n");
+    return {
+      reachable: true,
+      primaryPrevRun: activeParents[activeParents.length - 1],
+      prevOutput,
+      stepOutputs,
+    };
   }
 
   private async executeStep(
@@ -426,14 +542,13 @@ export class WorkflowManager {
 
     const step = orderedSteps[stepIndex];
     const stepRun = run.steps[stepIndex];
-    const prevStepRun = stepIndex > 0 ? run.steps[stepIndex - 1] : undefined;
+    const kind = getStepKind(step);
     run.currentStepIndex = stepIndex;
 
-    // 1. Evaluate condition
-    const cond = evaluateStepCondition(step.condition, prevStepRun);
-    if (!cond.run) {
+    const upstream = this.resolveUpstreamContext(run, orderedSteps, stepIndex);
+    if (!upstream.reachable) {
       stepRun.status = "skipped";
-      stepRun.output = cond.reason;
+      stepRun.output = upstream.skipReason;
       stepRun.finishedAt = this.now();
       this.save();
       this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
@@ -441,40 +556,257 @@ export class WorkflowManager {
       return;
     }
 
-    // 2. Check bot
-    const bot = this.options.bot(step.botId);
+    // 1. Condition block (evaluates condition & sets branchResult, passes upstream output through)
+    if (kind === "condition") {
+      const now = this.now();
+      stepRun.startedAt = now;
+      const prevForCond = upstream.primaryPrevRun ?? { status: "completed" as const, output: run.input ?? "" };
+      const cond = evaluateStepCondition(step.condition, prevForCond);
+      stepRun.status = "completed";
+      stepRun.branchResult = cond.run;
+      stepRun.output = upstream.prevOutput || (cond.run ? "Condition vraie (Oui)" : "Condition fausse (Non)");
+      stepRun.finishedAt = this.now();
+      this.save();
+      this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+      await this.executeStep(runId, orderedSteps, stepIndex + 1, depth, chainWorkflowIds);
+      return;
+    }
+
+    // Inline step condition (on non-condition blocks, backwards compatible)
+    const inlineCond = evaluateStepCondition(step.condition, upstream.primaryPrevRun);
+    if (!inlineCond.run) {
+      stepRun.status = "skipped";
+      stepRun.output = inlineCond.reason;
+      stepRun.finishedAt = this.now();
+      this.save();
+      this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+      await this.executeStep(runId, orderedSteps, stepIndex + 1, depth, chainWorkflowIds);
+      return;
+    }
+
+    // 2. Transform / Template block (instant, no LLM call)
+    if (kind === "transform") {
+      const now = this.now();
+      stepRun.startedAt = now;
+      const rendered = interpolateWorkflowTemplate(step.prompt ?? "", {
+        workflowName: run.workflowName,
+        input: run.input,
+        prevOutput: upstream.prevOutput,
+        stepOutputs: upstream.stepOutputs,
+      });
+      stepRun.status = "completed";
+      stepRun.output = truncateWorkflowOutput(redactSecretsInText(rendered), MAX_WORKFLOW_OUTPUT_CHARS) || "(Vide)";
+      stepRun.finishedAt = this.now();
+      this.save();
+      this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+      await this.executeStep(runId, orderedSteps, stepIndex + 1, depth, chainWorkflowIds);
+      return;
+    }
+
+    // 3. Delay block (cancellable wait)
+    if (kind === "delay") {
+      const delaySec = step.delaySeconds ?? 10;
+      stepRun.status = "running";
+      stepRun.startedAt = this.now();
+      this.save();
+      this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          this.activeCancelByRun.delete(run.id);
+          resolve();
+        }, delaySec * 1000);
+        timer.unref?.();
+        this.activeCancelByRun.set(run.id, () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+
+      if (this.closing || run.status !== "running") return;
+      stepRun.status = "completed";
+      stepRun.output = upstream.prevOutput || `Pause de ${delaySec}s terminée.`;
+      stepRun.finishedAt = this.now();
+      this.save();
+      this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+      await this.executeStep(runId, orderedSteps, stepIndex + 1, depth, chainWorkflowIds);
+      return;
+    }
+
+    // 4. HTTP request block
+    if (kind === "http") {
+      stepRun.status = "running";
+      stepRun.startedAt = this.now();
+      this.save();
+      this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+
+      const tplOpts = {
+        workflowName: run.workflowName,
+        input: run.input,
+        prevOutput: upstream.prevOutput,
+        stepOutputs: upstream.stepOutputs,
+      };
+      const url = interpolateWorkflowTemplate(step.httpUrl ?? "", tplOpts).trim();
+      if (!/^https?:\/\//i.test(url)) {
+        this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, "URL HTTP invalide (doit commencer par http:// ou https://).");
+        return;
+      }
+      const method = step.httpMethod ?? "GET";
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(step.httpHeaders ?? {})) {
+        headers[k] = interpolateWorkflowTemplate(v, tplOpts);
+      }
+      const body = step.httpBody && method !== "GET"
+        ? interpolateWorkflowTemplate(step.httpBody, tplOpts)
+        : undefined;
+
+      const controller = new AbortController();
+      const timeoutMs = Math.min(30_000, (step.timeoutMinutes ?? DEFAULT_STEP_TIMEOUT_MINUTES) * 60_000);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      timer.unref?.();
+      this.activeCancelByRun.set(run.id, () => {
+        clearTimeout(timer);
+        controller.abort();
+      });
+
+      try {
+        const response = await fetch(url, {
+          method,
+          headers,
+          ...(body !== undefined ? { body } : {}),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        this.activeCancelByRun.delete(run.id);
+        if (this.closing || run.status !== "running") return;
+
+        const text = redactSecretsInText(await response.text());
+        if (!response.ok) {
+          this.handleStepFailure(
+            run,
+            orderedSteps,
+            stepIndex,
+            depth,
+            chainWorkflowIds,
+            `HTTP ${response.status} ${response.statusText}${text ? ` : ${text.slice(0, 240)}` : ""}`,
+          );
+          return;
+        }
+        stepRun.status = "completed";
+        stepRun.output = truncateWorkflowOutput(text, MAX_WORKFLOW_OUTPUT_CHARS) || `HTTP ${response.status} OK`;
+        stepRun.finishedAt = this.now();
+        this.save();
+        this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+        await this.executeStep(runId, orderedSteps, stepIndex + 1, depth, chainWorkflowIds);
+        return;
+      } catch (error) {
+        clearTimeout(timer);
+        this.activeCancelByRun.delete(run.id);
+        if (this.closing || run.status !== "running") return;
+        const msg = error instanceof Error ? (error.name === "AbortError" ? "Requête HTTP expirée ou annulée." : error.message) : String(error);
+        this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, msg);
+        return;
+      }
+    }
+
+    // 5. Local shell command block
+    if (kind === "shell") {
+      stepRun.status = "running";
+      stepRun.startedAt = this.now();
+      this.save();
+      this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+
+      const cmd = interpolateWorkflowTemplate(step.command ?? "", {
+        workflowName: run.workflowName,
+        input: run.input,
+        prevOutput: upstream.prevOutput,
+        stepOutputs: upstream.stepOutputs,
+      }).trim();
+      if (!cmd) {
+        this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, "Commande vide après interpolation.");
+        return;
+      }
+
+      const timeoutMs = (step.timeoutMinutes ?? DEFAULT_STEP_TIMEOUT_MINUTES) * 60_000;
+      const result = await new Promise<{ ok: boolean; output: string; error?: string }>((resolve) => {
+        let settled = false;
+        let output = "";
+        const finish = (res: { ok: boolean; output: string; error?: string }) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          this.activeCancelByRun.delete(run.id);
+          resolve(res);
+        };
+
+        const child = spawn(process.env.SHELL || "/bin/sh", ["-lc", cmd], {
+          cwd: step.cwd || undefined,
+          env: process.env,
+        });
+
+        const append = (chunk: Buffer | string) => {
+          if (output.length >= MAX_SHELL_CAPTURE_BYTES) return;
+          output += chunk.toString().slice(0, MAX_SHELL_CAPTURE_BYTES - output.length);
+        };
+        child.stdout?.on("data", append);
+        child.stderr?.on("data", append);
+
+        const timer = setTimeout(() => {
+          child.kill("SIGTERM");
+          finish({ ok: false, output, error: `Délai dépassé (${step.timeoutMinutes ?? DEFAULT_STEP_TIMEOUT_MINUTES} min).` });
+        }, timeoutMs);
+        timer.unref?.();
+
+        this.activeCancelByRun.set(run.id, () => {
+          child.kill("SIGTERM");
+          finish({ ok: false, output, error: "Annulé." });
+        });
+
+        child.on("error", (err) => finish({ ok: false, output, error: err.message }));
+        child.on("close", (code) => {
+          if (code === 0) finish({ ok: true, output });
+          else finish({ ok: false, output, error: `Code de sortie ${code ?? "?"}${output ? ` : ${output.trim().slice(0, 240)}` : ""}` });
+        });
+      });
+
+      if (this.closing || run.status !== "running") return;
+      if (!result.ok) {
+        this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, redactSecretsInText(result.error ?? "Échec de la commande."));
+        return;
+      }
+      stepRun.status = "completed";
+      stepRun.output = truncateWorkflowOutput(redactSecretsInText(result.output), MAX_WORKFLOW_OUTPUT_CHARS) || "(OK, aucune sortie)";
+      stepRun.finishedAt = this.now();
+      this.save();
+      this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
+      await this.executeStep(runId, orderedSteps, stepIndex + 1, depth, chainWorkflowIds);
+      return;
+    }
+
+    // 6. Agent block
+    const botId = step.botId ?? "";
+    const bot = this.options.bot(botId);
     if (!bot || bot.hidden) {
-      this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, `Bot introuvable ou archivé (${step.botId}).`);
+      this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, `Bot introuvable ou archivé (${botId}).`);
       return;
     }
     stepRun.botName = bot.name;
 
-    // 3. Create task thread for this step
     const title = `Workflow : ${run.workflowName} (${stepIndex + 1}/${orderedSteps.length} · ${step.name})`.slice(0, 120);
-    const task = this.options.createTask(step.botId, title);
+    const task = this.options.createTask(botId, title);
     if (!task) {
       this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, "Impossible de créer la conversation pour cette étape.");
       return;
     }
 
-    // 4. Render prompt with previous outputs
-    const stepOutputs: Record<string, string> = {};
-    let lastCompletedOutput = "";
-    for (let i = 0; i < stepIndex; i++) {
-      const prev = run.steps[i];
-      if (prev.status === "completed" && prev.output) {
-        stepOutputs[prev.stepId] = prev.output;
-        lastCompletedOutput = prev.output;
-      }
-    }
     const prompt = renderWorkflowStepPrompt({
       workflowName: run.workflowName,
       step,
       stepIndex,
       totalSteps: orderedSteps.length,
       input: run.input,
-      prevOutput: lastCompletedOutput,
-      stepOutputs,
+      prevOutput: upstream.prevOutput,
+      stepOutputs: upstream.stepOutputs,
     });
 
     const now = this.now();
@@ -487,7 +819,7 @@ export class WorkflowManager {
       runId: run.id,
       workflowId: run.workflowId,
       stepIndex,
-      botId: step.botId,
+      botId,
       threadId: task.threadId,
       depth,
       chainWorkflowIds,
@@ -497,7 +829,7 @@ export class WorkflowManager {
       if (this.activeByThread.get(task.threadId) !== active) return;
       this.activeByThread.delete(task.threadId);
       this.activeByRun.delete(run.id);
-      void this.options.cancelTurn?.(step.botId, task.threadId, "Timeout d'étape de workflow").catch(() => {});
+      void this.options.cancelTurn?.(botId, task.threadId, "Timeout d'étape de workflow").catch(() => {});
       this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, `Délai dépassé (${step.timeoutMinutes ?? DEFAULT_STEP_TIMEOUT_MINUTES} min).`);
     }, timeoutMs);
     active.timer.unref?.();
@@ -507,11 +839,10 @@ export class WorkflowManager {
     this.save();
     this.options.emit?.({ kind: "workflow.run", run: cloneRun(run) });
 
-    // Store orderedSteps on active execution for continuation
     this.stepPlans.set(run.id, orderedSteps);
 
     try {
-      await this.options.startTurn(step.botId, task.threadId, prompt, (message) => {
+      await this.options.startTurn(botId, task.threadId, prompt, (message) => {
         if (this.activeByThread.get(task.threadId) !== active) return;
         this.clearActive(active);
         this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, message);
@@ -522,8 +853,6 @@ export class WorkflowManager {
       this.handleStepFailure(run, orderedSteps, stepIndex, depth, chainWorkflowIds, error instanceof Error ? error.message : String(error));
     }
   }
-
-  private stepPlans = new Map<string, WorkflowStep[]>();
 
   private clearActive(active: ActiveStepExecution): void {
     if (active.timer) clearTimeout(active.timer);
@@ -558,7 +887,6 @@ export class WorkflowManager {
     if (event.type === "turn.completed") {
       if (this.closing) return null;
       if (event.ok && this.options.hasPendingDelegations?.(event.threadId) === true) {
-        // Wait for delegated sub-work to resume and finish this thread.
         return cloneRun(run);
       }
       this.clearActive(active);
@@ -620,6 +948,7 @@ export class WorkflowManager {
 
   private finishRun(run: WorkflowRun, status: "completed" | "failed", error?: string): void {
     this.stepPlans.delete(run.id);
+    this.activeCancelByRun.delete(run.id);
     run.status = status;
     run.finishedAt = this.now();
     if (error) run.error = error.slice(0, 500);

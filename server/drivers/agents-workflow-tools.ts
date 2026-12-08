@@ -32,7 +32,7 @@ export const WORKFLOW_TOOL_DEFINITION = {
       },
       steps: {
         type: "array",
-        description: "Ordered list of workflow steps (1 to 20). Each step has name, bot_id (id or unique bot name), prompt (can use {{input}}, {{prev}}, {{steps.<id>}}), optional id, condition ({mode: always|if_prev_ok|if_contains|if_not_contains, value?}), on_error (stop|continue), timeout_minutes (1..60), depends_on (step IDs).",
+        description: "List of workflow blocks (1 to 20). Each block has name, optional id, optional kind ('agent' default | 'condition' | 'transform' | 'delay' | 'http' | 'shell'), depends_on (upstream block IDs), depends_on_branches ({[conditionStepId]: 'true'|'false'}), on_error ('stop'|'continue'), timeout_minutes (1..60), position ({x, y}). For 'agent': bot_id + prompt. For 'condition': condition ({mode: always|if_prev_ok|if_contains|if_not_contains|equals|regex, value?}). For 'transform': prompt template. For 'delay': delay_seconds (1..3600). For 'http': http_method + http_url + optional http_headers/http_body. For 'shell': command + optional cwd.",
         items: {
           type: "object",
           additionalProperties: true,
@@ -93,7 +93,7 @@ export async function callWorkflowTool(_name: string, args: Json, context: ToolC
     const runs = Array.isArray(body.runs) ? (body.runs as WorkflowRun[]) : [];
     if (!w) return { isError: true, text: "Workflow not found." };
     const stepsText = w.steps
-      .map((s, idx) => `  ${idx + 1}. ${s.name} (id=${s.id}, botId=${s.botId}${s.onError === "continue" ? ", onError=continue" : ""})`)
+      .map((s, idx) => `  ${idx + 1}. [${s.kind ?? "agent"}] ${s.name} (id=${s.id}${s.botId ? `, botId=${s.botId}` : ""}${s.dependsOn?.length ? `, dependsOn=${s.dependsOn.join(",")}` : ""}${s.onError === "continue" ? ", onError=continue" : ""})`)
       .join("\n");
     const runsText = runs.length ? `\nRecent runs:\n${runs.slice(0, 5).map((r) => formatRunSummary(r, false)).join("\n")}` : "";
     return { text: `${formatWorkflowSummary(w)}${w.description ? `\nDescription: ${w.description}` : ""}\nSteps:\n${stepsText}${runsText}` };

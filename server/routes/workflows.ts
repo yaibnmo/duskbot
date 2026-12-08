@@ -100,6 +100,36 @@ export interface InternalWorkflowDeps {
   resolveBotId: (botRef: string, fallbackBotId: string) => string | null;
 }
 
+function mapInternalStep(
+  step: unknown,
+  fallbackBotId: string,
+  resolveBotId: (botRef: string, fallback: string) => string | null,
+): Record<string, unknown> {
+  const s = asRecord(step);
+  const rawKind = typeof s.kind === "string" ? s.kind.trim().toLowerCase() : "agent";
+  const isAgent = !rawKind || rawKind === "agent";
+  let botId: string | undefined;
+  if (isAgent) {
+    const rawBot = typeof s.bot_id === "string" ? s.bot_id : typeof s.botId === "string" ? s.botId : fallbackBotId;
+    const resolved = resolveBotId(rawBot, fallbackBotId);
+    if (!resolved) throw new WorkflowError(`Bot introuvable : "${rawBot}". Utilise list_bots pour les IDs valides.`, 400);
+    botId = resolved;
+  }
+  return {
+    ...s,
+    ...(botId ? { botId } : {}),
+    ...(s.on_error !== undefined ? { onError: s.on_error } : {}),
+    ...(s.timeout_minutes !== undefined ? { timeoutMinutes: s.timeout_minutes } : {}),
+    ...(s.depends_on !== undefined ? { dependsOn: s.depends_on } : {}),
+    ...(s.depends_on_branches !== undefined ? { dependsOnBranches: s.depends_on_branches } : {}),
+    ...(s.delay_seconds !== undefined ? { delaySeconds: s.delay_seconds } : {}),
+    ...(s.http_method !== undefined ? { httpMethod: s.http_method } : {}),
+    ...(s.http_url !== undefined ? { httpUrl: s.http_url } : {}),
+    ...(s.http_headers !== undefined ? { httpHeaders: s.http_headers } : {}),
+    ...(s.http_body !== undefined ? { httpBody: s.http_body } : {}),
+  };
+}
+
 export function createInternalWorkflowRoutes(deps: InternalWorkflowDeps) {
   return async (ctx: InternalWorkflowContext): Promise<typeof PASS | void> => {
     const { method, path, res, botId, threadId, json, readBody } = ctx;
@@ -139,24 +169,13 @@ export function createInternalWorkflowRoutes(deps: InternalWorkflowDeps) {
         }
         if (action === "create") {
           const rawSteps = Array.isArray(body.steps) ? body.steps : [];
-          const resolvedSteps = rawSteps.map((step) => {
-            const s = asRecord(step);
-            const rawBot = typeof s.bot_id === "string" ? s.bot_id : typeof s.botId === "string" ? s.botId : botId;
-            const resolved = deps.resolveBotId(rawBot, botId);
-            if (!resolved) throw new WorkflowError(`Bot introuvable : "${rawBot}". Utilise list_bots pour les IDs valides.`, 400);
-            return {
-              ...s,
-              botId: resolved,
-              ...(s.on_error !== undefined ? { onError: s.on_error } : {}),
-              ...(s.timeout_minutes !== undefined ? { timeoutMinutes: s.timeout_minutes } : {}),
-              ...(s.depends_on !== undefined ? { dependsOn: s.depends_on } : {}),
-            };
-          });
+          const resolvedSteps = rawSteps.map((step) => mapInternalStep(step, botId, deps.resolveBotId));
           const workflow = manager.createWorkflow({
             name: String(body.name ?? ""),
             description: typeof body.description === "string" ? body.description : undefined,
             enabled: body.enabled !== false,
             trigger: body.trigger as WorkflowInput["trigger"],
+            triggerPosition: (body.trigger_position ?? body.triggerPosition) as WorkflowInput["triggerPosition"],
             steps: resolvedSteps as unknown as WorkflowInput["steps"],
             maxConcurrentRuns: typeof body.max_concurrent_runs === "number" ? body.max_concurrent_runs : undefined,
           }, botId);
@@ -170,20 +189,11 @@ export function createInternalWorkflowRoutes(deps: InternalWorkflowDeps) {
           if (typeof body.description === "string") patch.description = body.description;
           if (typeof body.enabled === "boolean") patch.enabled = body.enabled;
           if (body.trigger !== undefined) patch.trigger = body.trigger as WorkflowPatch["trigger"];
+          if (body.trigger_position !== undefined || body.triggerPosition !== undefined) {
+            patch.triggerPosition = (body.trigger_position ?? body.triggerPosition) as WorkflowPatch["triggerPosition"];
+          }
           if (Array.isArray(body.steps)) {
-            patch.steps = body.steps.map((step) => {
-              const s = asRecord(step);
-              const rawBot = typeof s.bot_id === "string" ? s.bot_id : typeof s.botId === "string" ? s.botId : botId;
-              const resolved = deps.resolveBotId(rawBot, botId);
-              if (!resolved) throw new WorkflowError(`Bot introuvable : "${rawBot}".`, 400);
-              return {
-                ...s,
-                botId: resolved,
-                ...(s.on_error !== undefined ? { onError: s.on_error } : {}),
-                ...(s.timeout_minutes !== undefined ? { timeoutMinutes: s.timeout_minutes } : {}),
-                ...(s.depends_on !== undefined ? { dependsOn: s.depends_on } : {}),
-              };
-            }) as unknown as WorkflowPatch["steps"];
+            patch.steps = body.steps.map((step) => mapInternalStep(step, botId, deps.resolveBotId)) as unknown as WorkflowPatch["steps"];
           }
           const workflow = manager.updateWorkflow(id, patch);
           return void json(res, 200, { workflow });
