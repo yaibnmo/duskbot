@@ -144,6 +144,8 @@ describe("Claude usage limits", () => {
       .toBe("This Claude account has reached its weekly limit, which resets Oct 12, 2:30 PM (Asia/Calcutta). Until then, switch this bot to another AI or Claude account.");
     expect(claudeLimitMessage({ window: "five_hour", resetsAt: 1791795600 }, undefined, BEFORE_RESET, "UTC"))
       .toBe("This Claude account has reached its 5-hour limit, which resets Oct 12, 9:00 AM (UTC). Until then, switch this bot to another AI or Claude account.");
+    expect(claudeLimitMessage({ window: "seven_day_fable", resetsAt: 1791795600 }, undefined, BEFORE_RESET, "UTC"))
+      .toBe("This Claude account has reached its weekly Fable limit, which resets Oct 12, 9:00 AM (UTC). Until then, choose another model for this bot.");
     expect(claudeLimitMessage({ window: "seven_day_opus", resetsAt: 1791795600 }, undefined, BEFORE_RESET, "UTC"))
       .toBe("This Claude account has reached its weekly Opus limit, which resets Oct 12, 9:00 AM (UTC). Until then, choose another model for this bot.");
     expect(claudeLimitMessage({ window: "seven_day_sonnet", resetsAt: null })).toBe("This Claude account has reached its weekly Sonnet limit. For now, choose another model for this bot.");

@@ -39,7 +39,7 @@ import { ScreenAccessNotice } from "./ScreenAccessNotice";
 import { ComposerNoticeSlot } from "./ComposerNoticeSlot";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
 import { claudeUpdateTarget, failedTurnCause, signedOutEngine } from "@/lib/failed-turn";
-import { blockerDetail, failedReplyDetail, failedReplyKind, ownKeyCommand } from "@/lib/failed-reply";
+import { blockerDetail, failedReplyDetail, failedReplyKind, limitedAiLabel, ownKeyCommand } from "@/lib/failed-reply";
 import { resetTime } from "@/lib/limit-resets";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { providerName } from "@/lib/simple-model-menu";
@@ -323,7 +323,9 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
     : kind === "folder_gone" && botId ? { label: t("botPanel.page.folder"), onClick: () => openBotSettings(dispatch, "access", { botId, page: "folder" }) }
     : undefined;
   const limited = kind === "usage_limit";
-  const ai = engine ? providerName(engine) : t("failedReply.limitHold.anAi");
+  const baseAi = engine ? providerName(engine) : t("failedReply.limitHold.anAi");
+  const limitTarget = limited ? limitedAiLabel(cause, baseAi) : null;
+  const ai = limitTarget?.label ?? baseAi;
   const headline = signedOut ? t("chat.error.signedOut", { name: signedOut.displayName })
     : limited ? (tool.limitResetsAt ? t("failedReply.limitHit", { ai, time: resetTime(tool.limitResetsAt) }) : t("failedReply.limitHitUnknown", { ai }))
     : tool.blocker ? blockerDetail(tool.blocker)

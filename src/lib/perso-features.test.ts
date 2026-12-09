@@ -55,3 +55,15 @@ describe("perso quota card", () => {
     expect(kept).toEqual(["claude", "gemini"]);
   });
 });
+
+describe("perso model-only limit label", () => {
+  it("names the model family instead of the whole provider when only one model hit its weekly limit", async () => {
+    const { limitedAiLabel } = await import("@/lib/failed-reply");
+    expect(limitedAiLabel("This Claude account has reached its weekly Fable limit, which resets Sun 1:00 AM. Until then, choose another model for this bot.", "Claude"))
+      .toEqual({ label: "Claude Fable", modelOnly: true });
+    expect(limitedAiLabel("This Claude account has reached its weekly limit, which resets Sun 1:00 AM. Until then, switch this bot to another AI or Claude account.", "Claude"))
+      .toEqual({ label: "Claude", modelOnly: false });
+    expect(limitedAiLabel("This Claude account has reached its usage limit. Until then, choose another model for this bot.", "Claude", "Claude Fable 5.2"))
+      .toEqual({ label: "Claude Fable 5.2", modelOnly: true });
+  });
+});

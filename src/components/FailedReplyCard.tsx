@@ -2,7 +2,7 @@ import { createContext, useMemo, useState } from "react";
 import { t } from "@/lib/i18n";
 import { botEngine, claudeUpdateTarget, signedInChatGpt } from "@/lib/failed-turn";
 import { modelSelectionForPick } from "@/lib/model-choices";
-import { blockerDetail, canOfferSignIn, ownAiInstead, currentFailureWords, failedReplyDetail, failedReplyKind, failedReplyTitle, mostActionable, ownKeyCommand, restartAlreadyDid, trailingRows } from "@/lib/failed-reply";
+import { blockerDetail, canOfferSignIn, ownAiInstead, currentFailureWords, failedReplyDetail, failedReplyKind, failedReplyTitle, limitedAiLabel, mostActionable, ownKeyCommand, restartAlreadyDid, trailingRows } from "@/lib/failed-reply";
 import { statusActivity } from "@/lib/activity-runs";
 import { lowerFirst } from "@/lib/lower-first";
 import { resetTime } from "@/lib/limit-resets";
@@ -52,8 +52,8 @@ export function useTrailingRows(messages: readonly Message[], live = true): Trai
   return useMemo(() => live ? trailingRows(messages) : null, [messages, live]);
 }
 
-function modelLabel(engine: { models: { options: readonly { id: string; label?: string }[] } } | undefined, model: string | undefined): string {
-  return engine?.models.options.find((option) => option.id === model)?.label || model || t("failedReply.yourAi");
+function modelLabel(engine: { models?: { options?: readonly { id: string; label?: string }[] } } | undefined, model: string | undefined): string {
+  return engine?.models?.options?.find((option) => option.id === model)?.label || model || t("failedReply.yourAi");
 }
 
 export function foldedNoticeIds(rows: TrailingRows | null): ReadonlySet<string> {
@@ -191,7 +191,11 @@ export function FailedReplyCard({ rows, group = false, botId: ownBotId, threadId
   const engineName = lead.engine?.displayName ?? t("failedReply.yourAi");
   const cause = failedTurnCause(tool.name) ?? "";
   const ownKeys = ownKeyCommand(lead.engine);
-  let detail: string | null = failedReplyDetail(lead.kind, engineName, onServer, ownKeys);
+  const limited = lead.kind === "usage_limit";
+  const limitTarget = limited
+    ? limitedAiLabel(cause, lead.engine ? providerName(lead.engine) : t("failedReply.limitHold.anAi"), modelLabel(lead.engine, lead.bot?.modelSelection.model))
+    : null;
+  let detail: string | null = failedReplyDetail(lead.kind, limitTarget?.modelOnly ? limitTarget.label : engineName, onServer, ownKeys);
   let did: string | null = null;
   const actions: CardAction[] = [];
   const retry = onRetry;
@@ -249,7 +253,7 @@ export function FailedReplyCard({ rows, group = false, botId: ownBotId, threadId
       if (action === "open_folder") return leadBotId ? { label: t("botPanel.page.folder"), onClick: () => openBotSettings(dispatch, "access", { botId: leadBotId, page: "folder" }) } : null;
       if (action === "set_up_engine") return { label: t("failedReply.setUp", { engine: engineName }), onClick: () => dispatch(openEngines) };
       if (action === "new_chat") return !group && leadBotId ? { label: t("failedReply.newChat"), onClick: () => { close(); dispatch({ type: "newTask", botId: leadBotId }); } } : null;
-      if (action === "switch_ai") return leadBotId ? { label: t(lead.kind === "region_blocked" ? "failedReply.chooseModel" : "chat.rescue.switchAi"), onClick: () => openBotSettings(dispatch, "model", { botId: leadBotId }) } : null;
+      if (action === "switch_ai") return leadBotId ? { label: t(lead.kind === "region_blocked" || limitTarget?.modelOnly ? "failedReply.chooseModel" : "chat.rescue.switchAi"), onClick: () => openBotSettings(dispatch, "model", { botId: leadBotId }) } : null;
       return null;
     };
     const plan = failurePlan(lead.kind);
@@ -264,8 +268,7 @@ export function FailedReplyCard({ rows, group = false, botId: ownBotId, threadId
   const signInTile = lead.engine && aiTileOf(lead.engine);
   if (signInNotice && !actions.some((action) => action.label === t("chat.notice.signIn"))) actions.unshift({ label: t("chat.notice.signIn"), onClick: switchChatGpt ?? (() => signInTile ? setConnecting(signInTile) : dispatch(openEngines)) });
   // a usage limit is a wait, not a failure: a calm notice that says until when
-  const limited = lead.kind === "usage_limit";
-  const limitAi = lead.engine ? providerName(lead.engine) : t("failedReply.limitHold.anAi");
+  const limitAi = limitTarget?.label ?? (lead.engine ? providerName(lead.engine) : t("failedReply.limitHold.anAi"));
   const title = limited ? (tool.limitResetsAt ? t("failedReply.limitHit", { ai: limitAi, time: resetTime(tool.limitResetsAt) }) : t("failedReply.limitHitUnknown", { ai: limitAi }))
     : lead.kind === "blocker" ? t("chat.blocker.title")
     : lead.kind === "region_blocked" && !group ? t(onServer ? "failedReply.regionTitleServer" : "failedReply.regionTitle", { model: modelLabel(lead.engine, lead.bot?.modelSelection.model) })

@@ -173,6 +173,23 @@ export function canOfferSignIn(kind: FailedReplyKind, engine: InstanceInfo | und
   return kind === "signed_out" && offersSignIn(engine);
 }
 
+/** When a usage-limit refusal only exhausted one model family (e.g. Claude's weekly Fable/Opus/Sonnet limit), name that
+ * model instead of the whole provider so the user knows the other models on the same plan still work. */
+export function limitedAiLabel(cause: string, provider: string, model?: string): { label: string; modelOnly: boolean } {
+  const family = /\bweekly\s+(Fable|Opus|Sonnet|Haiku)\s+limit\b/i.exec(cause)?.[1];
+  if (family) {
+    const clean = family.charAt(0).toUpperCase() + family.slice(1).toLowerCase();
+    return { label: `${provider} ${clean}`, modelOnly: true };
+  }
+  const forModel = /\busage limit for ([^\s.]+(?:\.[^\s.]+)*)/i.exec(cause)?.[1];
+  if (forModel) return { label: forModel, modelOnly: true };
+  if (/\bchoose another model for this bot\b/i.test(cause)) {
+    const named = model?.trim();
+    return { label: named ? named : provider, modelOnly: true };
+  }
+  return { label: provider, modelOnly: false };
+}
+
 /** The AI of the person's own a bot stuck on the free backup should answer with: a saved API key first (it is paid for
  * and needs no sign-in), then any other ready one; undefined when they have none. */
 export function ownAiInstead(instances: readonly InstanceInfo[]): InstanceInfo | undefined {

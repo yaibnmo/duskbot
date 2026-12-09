@@ -43,8 +43,10 @@ export function claudeUsageLimit(
 const CLAUDE_LIMIT_NAMES: Record<string, string> = {
   five_hour: "5-hour limit",
   seven_day: "weekly limit",
+  seven_day_fable: "weekly Fable limit",
   seven_day_opus: "weekly Opus limit",
   seven_day_sonnet: "weekly Sonnet limit",
+  seven_day_haiku: "weekly Haiku limit",
 };
 
 /** A weekly window for one model family (seven_day_opus, seven_day_sonnet…), not the overage windows. */
