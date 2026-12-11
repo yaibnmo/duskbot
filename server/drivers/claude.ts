@@ -47,7 +47,7 @@ import { newEventId, newId } from "../contracts.ts";
 import { askInputSummary, commandSummary, toolDetailPreview } from "../tool-summary.ts";
 import { toolCallFacts } from "../mcp-tool-hints.ts";
 import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS, USAGE_LIMIT } from "./retry.ts";
-import { claudeApiErrorMessage, claudeLimitFacts, claudeLimitRefusal, claudeUsageLimit, claudeLimitMessage, claudeVersionTooOld, type ClaudeLimit } from "./claude-limits.ts";
+import { claudeApiErrorMessage, claudeLimitAppliesTo, claudeLimitFacts, claudeLimitRefusal, claudeUsageLimit, claudeLimitMessage, claudeVersionTooOld, type ClaudeLimit } from "./claude-limits.ts";
 import { createOrgModelBlocks, modelSwapNotice, withOrgBlocks } from "./claude-model-access.ts";
 import { engineHomes } from "../engine-homes/engine-homes.ts";
 import { TEAM_TOOLS_FAILED, failedCustomMcp, teamToolsFailed } from "./team-tools.ts";
@@ -1400,7 +1400,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         const t = session.turn;
         if (!t || t.limitReached) return;
         t.limitReached = t.explained = true;
-        t.limit = claudeLimitRefusal(frame.api_error_params?.rate_limit_info) ?? t.limit;
+        t.limit = claudeLimitRefusal(frame.api_error_params?.rate_limit_info) ?? (claudeLimitAppliesTo(t.limit, t.input.model) ? t.limit : null);
         const said = typeof words === "string" && USAGE_LIMIT.test(words) ? words : undefined;
         emit({ ...base(threadId, currentTurnId()), type: "runtime.error", message: claudeLimitMessage(t.limit ?? null, said), ...claudeLimitFacts(t.limit) });
       };
@@ -1507,7 +1507,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
               emit({ ...base(threadId, currentTurnId()), type: "runtime.error", message: text, setup: true });
               break;
             }
-            if (claudeUsageLimit(o, text, Boolean(session.turn?.limit))) {
+            // perso: another model family's full window (Fable while this turn runs Opus) never turns an error into a limit.
+            if (claudeUsageLimit(o, text, Boolean(session.turn && claudeLimitAppliesTo(session.turn.limit, session.turn.input.model)))) {
               reachLimit(o, text);
               break;
             }
@@ -1571,7 +1572,11 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
             break;
           }
           case "rate_limit_event":
-            if (session.turn) session.turn.limit = claudeLimitRefusal(o.rate_limit_info);
+            if (session.turn) {
+              // perso: a refusal for another model family stays information and never marks this turn as limited.
+              const refusal = claudeLimitRefusal(o.rate_limit_info);
+              session.turn.limit = claudeLimitAppliesTo(refusal, session.turn.input.model) ? refusal : null;
+            }
             break;
           case "tool_progress":
             // Claude Code 2.1.306 sends one every 30 s while a tool runs: proof the turn is alive.

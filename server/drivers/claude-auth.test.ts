@@ -5,7 +5,7 @@ import { claudeAuthStatus, claudeSignedIn } from "./claude-auth-status.ts";
 import { claudeAuthFailure } from "./claude-auth-recovery.ts";
 import { claudeVersionTooOld } from "./claude-limits.ts";
 import { claudeResultError } from "./claude.ts";
-import { claudeApiErrorMessage, claudeEngineReset, claudeLimitFacts, claudeLimitMessage, claudeLimitRefusal, claudeUsageLimit } from "./claude-limits.ts";
+import { claudeApiErrorMessage, claudeEngineReset, claudeLimitAppliesTo, claudeLimitFacts, claudeLimitMessage, claudeLimitRefusal, claudeUsageLimit } from "./claude-limits.ts";
 import { classifyError } from "./retry.ts";
 
 describe("claudeSignedIn", () => {
@@ -124,6 +124,20 @@ describe("Claude usage limits", () => {
     expect(message).toContain("switch this bot to a model your plan includes");
     expect(message).not.toMatch(/reached its|resets|Oct 31/);
     expect(claudeLimitMessage(claudeLimitRefusal({ ...WEEKLY, rateLimitType: "seven_day_fable" }), undefined, BEFORE_RESET, "UTC")).toContain("choose another model for this bot");
+  });
+
+  it("perso: keeps another model family's full window as information for this turn", () => {
+    const fable = claudeLimitRefusal({ ...WEEKLY, rateLimitType: "seven_day_fable" });
+    expect(claudeLimitAppliesTo(fable, "claude-opus-5-5")).toBe(false);
+    expect(claudeLimitAppliesTo(fable, "claude-fable-5-2")).toBe(true);
+    expect(claudeLimitAppliesTo(fable, undefined)).toBe(true);
+    expect(claudeLimitAppliesTo(claudeLimitRefusal(WEEKLY), "claude-opus-5-5")).toBe(true);
+    expect(claudeLimitAppliesTo(null, "claude-opus-5-5")).toBe(false);
+    const versioned = claudeLimitRefusal({ ...WEEKLY, rateLimitType: "seven_day_fable_5" });
+    expect(claudeEngineReset(versioned), "a versioned family window never holds the whole account").toBeUndefined();
+    expect(claudeLimitFacts(versioned).limit).toBe("model");
+    expect(claudeLimitAppliesTo(versioned, "claude-opus-5-5")).toBe(false);
+    expect(claudeLimitMessage(versioned, undefined, BEFORE_RESET, "UTC")).toContain("weekly Fable limit");
   });
 
   it("knows the refused call by its code, its words or a refused account", () => {

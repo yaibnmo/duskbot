@@ -18,7 +18,7 @@ const LISTED_FROM = 1000;
 const LINES: Record<string, number> = {
   "server/store.ts": 2348,
   "src/components/Sidebar.tsx": 1499, // perso: onglets Tout / Non lu, tiroir Workflows et rail compact
-  "server/drivers/claude.ts": 2101,
+  "server/drivers/claude.ts": 2106, // perso: limite Fable informative (claudeLimitAppliesTo)
   "server/routines.ts": 1565,
   "src/components/ComputerPanel.tsx": 1692,
   "server/config.ts": 1272,

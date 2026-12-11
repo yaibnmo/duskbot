@@ -49,8 +49,29 @@ const CLAUDE_LIMIT_NAMES: Record<string, string> = {
   seven_day_haiku: "weekly Haiku limit",
 };
 
-/** A weekly window for one model family (seven_day_opus, seven_day_sonnet…), not the overage windows. */
-const modelWindow = (window: string | null | undefined): boolean => /^seven_day_(?!overage)[a-z]+$/.test(window ?? "");
+/** A weekly window for one model family (seven_day_opus, seven_day_sonnet, seven_day_fable_5…), not the overage windows.
+ * perso: digits and underscores are allowed, so a versioned family window never reads as the whole account's limit. */
+const modelWindow = (window: string | null | undefined): boolean => /^seven_day_(?!overage)[a-z][a-z0-9_]*$/.test(window ?? "");
+
+/** perso: the family a model window belongs to ("fable" for seven_day_fable_5), or null for an account-wide window. */
+export function claudeLimitFamily(window: string | null | undefined): string | null {
+  if (!modelWindow(window)) return null;
+  return /^seven_day_([a-z]+)/.exec(window!)?.[1] ?? null;
+}
+
+const CLAUDE_FAMILIES = ["fable", "opus", "sonnet", "haiku"] as const;
+
+/** perso: whether a refusal concerns the model this turn runs. One family's weekly window (Fable full) is information
+ * for a turn on another family (Opus): only the account-wide windows, or the turn's own family, really refuse it.
+ * An unknown model, or one naming no family, keeps every refusal. */
+export function claudeLimitAppliesTo(limit: ClaudeLimit | null | undefined, model: string | null | undefined): boolean {
+  if (!limit) return false;
+  const family = claudeLimitFamily(limit.window);
+  if (!family) return true;
+  const id = (model ?? "").toLowerCase();
+  const turnFamily = CLAUDE_FAMILIES.find((name) => id.includes(name));
+  return !turnFamily || turnFamily === family;
+}
 
 /** The reset to hold the whole engine until: only a window every model shares refuses the account, so a credits refusal
  * or one model's weekly window leaves the engine free for its other models. */
@@ -72,7 +93,9 @@ export function claudeLimitMessage(limit: ClaudeLimit | null, said?: string, now
     return "Claude refused this turn because this model runs on extra usage for your account, and those credits are used up. " +
       "Your plan's own usage is not affected: switch this bot to a model your plan includes, or add extra usage in your Claude account.";
   }
-  const name = limit?.window && Object.hasOwn(CLAUDE_LIMIT_NAMES, limit.window) ? CLAUDE_LIMIT_NAMES[limit.window] : "usage limit";
+  const family = claudeLimitFamily(limit?.window);
+  const name = limit?.window && Object.hasOwn(CLAUDE_LIMIT_NAMES, limit.window) ? CLAUDE_LIMIT_NAMES[limit.window]
+    : family ? `weekly ${family.charAt(0).toUpperCase()}${family.slice(1)} limit` : "usage limit";
   const meanwhile = modelWindow(limit?.window) ? "choose another model for this bot" : "switch this bot to another AI or Claude account";
   if (limit?.resetsAt && limit.resetsAt * 1000 > now) {
     return `This Claude account has reached its ${name}, which resets ${limitResetTime(limit.resetsAt * 1000, timeZone)}. Until then, ${meanwhile}.`;

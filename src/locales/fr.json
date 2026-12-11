@@ -2367,6 +2367,7 @@
   "model.fallback.add": "Ajouter une IA de secours",
   "planUsage.fiveHour": "5 heures",
   "planUsage.weekly": "Hebdomadaire",
+  "planUsage.modelOnly": "Pour info, ne bloque que ce modèle",
   "planUsage.left": "{remaining} % restants",
   "limits.used": "{engine} : {percent} % utilisés",
   "limits.atLimit": "{engine} : limite atteinte",

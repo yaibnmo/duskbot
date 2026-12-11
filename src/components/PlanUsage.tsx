@@ -284,7 +284,8 @@ export function PlanUsage() {
               label={model.name}
               now={now}
               display={display}
-              detail={windowLabel(entry.label)}
+              // perso: one model's window is information; only the plan's own windows above stop the account.
+              detail={`${windowLabel(entry.label)} · ${t("planUsage.modelOnly")}`}
               window={{ available: true, remainingPercent: entry.remainingPercent, usedPercent: entry.usedPercent, resetsAt: entry.resetsAt }}
             />
           )))}
